@@ -5,6 +5,7 @@ using Identity.API.Interfaces;
 using Identity.API.Models;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Identity.API.DTOs.Common;
 
 namespace Identity.API.Services;
 
@@ -100,4 +101,84 @@ public class EmployeeService : IEmployeeService
             IsActive = employee.IsActive
         };
     }
+    public async Task<PagedResponse<EmployeeResponse>> GetAllAsync(
+    EmployeeQueryParameters parameters,
+    CancellationToken cancellationToken = default)
+{
+    var query = _context.Employees
+        .AsNoTracking()
+        .AsQueryable();
+
+    // Search
+    if (!string.IsNullOrWhiteSpace(parameters.Search))
+    {
+        var search = parameters.Search.Trim();
+
+        query = query.Where(e =>
+            e.FullName.Contains(search) ||
+            e.Email.Contains(search) ||
+            e.EmployeeCode.Contains(search));
+    }
+
+    // Role filter
+    if (parameters.Role.HasValue)
+    {
+        query = query.Where(e =>
+            e.Role == parameters.Role.Value);
+    }
+
+    // Active status filter
+    if (parameters.IsActive.HasValue)
+    {
+        query = query.Where(e =>
+            e.IsActive == parameters.IsActive.Value);
+    }
+
+    // Count filtered records
+    var totalCount = await query.CountAsync(
+        cancellationToken);
+
+    // Sorting, pagination and projection
+    var employees = await query
+        .OrderByDescending(e => e.CreatedAt)
+        .ThenBy(e => e.Id)
+        .Skip((parameters.Page - 1) * parameters.PageSize)
+        .Take(parameters.PageSize)
+        .Select(e => new EmployeeResponse
+        {
+            Id = e.Id,
+            EmployeeCode = e.EmployeeCode,
+            FullName = e.FullName,
+            Email = e.Email,
+            Role = e.Role,
+            IsActive = e.IsActive
+        })
+        .ToListAsync(cancellationToken);
+
+    return new PagedResponse<EmployeeResponse>
+    {
+        Items = employees,
+        Page = parameters.Page,
+        PageSize = parameters.PageSize,
+        TotalCount = totalCount
+    };
+}
+public async Task<EmployeeResponse?> GetByIdAsync(
+    Guid employeeId,
+    CancellationToken cancellationToken = default)
+{
+    return await _context.Employees
+        .AsNoTracking()
+        .Where(e => e.Id == employeeId)
+        .Select(e => new EmployeeResponse
+        {
+            Id = e.Id,
+            EmployeeCode = e.EmployeeCode,
+            FullName = e.FullName,
+            Email = e.Email,
+            Role = e.Role,
+            IsActive = e.IsActive
+        })
+        .FirstOrDefaultAsync(cancellationToken);
+}
 }

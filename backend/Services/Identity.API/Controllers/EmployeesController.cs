@@ -30,9 +30,10 @@ public class EmployeesController : ControllerBase
                 request,
                 cancellationToken);
 
-            return Created(
-                $"/api/employees/{employee.Id}",
-                employee);
+        return CreatedAtAction(
+    nameof(GetById),
+    new { id = employee.Id },
+    employee);
         }
         catch (ConflictException ex)
         {
@@ -42,4 +43,35 @@ public class EmployeesController : ControllerBase
             });
         }
     }
+
+[HttpGet]
+public async Task<IActionResult> GetAll(
+    [FromQuery] EmployeeQueryParameters parameters,
+    CancellationToken cancellationToken)
+{
+    var employees = await _employeeService.GetAllAsync(
+        parameters,
+        cancellationToken);
+
+    return Ok(employees);
+}
+[HttpGet("{id:guid}")]
+public async Task<IActionResult> GetById(
+    Guid id,
+    CancellationToken cancellationToken)
+{
+    var employee = await _employeeService.GetByIdAsync(
+        id,
+        cancellationToken);
+
+    if (employee is null)
+    {
+        return NotFound(new
+        {
+            Message = "Employee not found."
+        });
+    }
+
+    return Ok(employee);
+}
 }
