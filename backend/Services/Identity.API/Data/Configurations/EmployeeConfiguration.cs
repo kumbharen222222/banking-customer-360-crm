@@ -42,6 +42,10 @@ public class EmployeeConfiguration
         builder.Property(e => e.IsActive)
             .IsRequired();
 
+        builder.Property(e => e.TokenVersion)
+            .HasDefaultValue(0)
+            .IsRequired();
+
         builder.Property(e => e.CreatedAt)
             .IsRequired();
     }

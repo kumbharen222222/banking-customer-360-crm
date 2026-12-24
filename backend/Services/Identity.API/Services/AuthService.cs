@@ -1,10 +1,12 @@
 using Identity.API.Data;
 using Identity.API.DTOs.Auth;
 using Identity.API.DTOs.Employees;
+using Identity.API.Exceptions;
 using Identity.API.Interfaces;
 using Identity.API.Models.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using System.ComponentModel.DataAnnotations;
 
 namespace Identity.API.Services;
 
@@ -90,4 +92,50 @@ public class AuthService : IAuthService
         })
         .FirstOrDefaultAsync(cancellationToken);
 }
+
+    public async Task ChangePasswordAsync(
+        Guid employeeId,
+        string currentPassword,
+        string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        if (newPassword.Length < 12)
+        {
+            throw new ValidationException(
+                "The new password must contain at least 12 characters.");
+        }
+
+        var employee = await _context.Employees
+            .AsNoTracking()
+            .FirstOrDefaultAsync(e => e.Id == employeeId && e.IsActive, cancellationToken);
+
+        if (employee is null)
+        {
+            throw new UnauthorizedAccessException("Employee account is unavailable.");
+        }
+
+        if (!_passwordService.VerifyPassword(employee, currentPassword))
+        {
+            throw new ValidationException("The current password is incorrect.");
+        }
+
+        if (_passwordService.VerifyPassword(employee, newPassword))
+        {
+            throw new ValidationException("The new password must differ from the current password.");
+        }
+
+        var newPasswordHash = _passwordService.HashPassword(employee, newPassword);
+        var updated = await _context.Employees
+            .Where(e => e.Id == employeeId && e.IsActive && e.PasswordHash == employee.PasswordHash)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(e => e.PasswordHash, newPasswordHash)
+                .SetProperty(e => e.TokenVersion, e => e.TokenVersion + 1)
+                .SetProperty(e => e.UpdatedAt, DateTime.UtcNow), cancellationToken);
+
+        if (updated == 0)
+        {
+            throw new ConflictException(
+                "The employee account changed while the password was being updated. Retry the request.");
+        }
+    }
 }

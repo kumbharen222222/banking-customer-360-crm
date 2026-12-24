@@ -1,6 +1,7 @@
 using Identity.API.Interfaces;
 using Identity.API.Models;
 using Identity.API.Models.Enums;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace Identity.API.Data.Seed;
@@ -21,10 +22,10 @@ public class AdminSeeder
         _configuration = configuration;
     }
 
-    public async Task SeedAsync()
+    public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
         var adminExists = await _context.Employees
-            .AnyAsync(e => e.Role == EmployeeRole.Admin);
+            .AnyAsync(e => e.Role == EmployeeRole.Admin, cancellationToken);
 
         if (adminExists)
             return;
@@ -43,14 +44,14 @@ public class AdminSeeder
         var employee = new Employee
         {
             Id = Guid.NewGuid(),
-            EmployeeCode = adminConfig["EmployeeCode"]
-                ?? throw new InvalidOperationException("EmployeeCode missing."),
+            EmployeeCode = (adminConfig["EmployeeCode"]
+                ?? throw new InvalidOperationException("EmployeeCode missing.")).Trim().ToUpperInvariant(),
 
             FullName = adminConfig["FullName"]
                 ?? throw new InvalidOperationException("FullName missing."),
 
-            Email = adminConfig["Email"]
-                ?? throw new InvalidOperationException("Email missing."),
+            Email = (adminConfig["Email"]
+                ?? throw new InvalidOperationException("Email missing.")).Trim().ToLowerInvariant(),
 
             Role = EmployeeRole.Admin,
             IsActive = true,
@@ -60,8 +61,24 @@ public class AdminSeeder
         employee.PasswordHash =
             _passwordService.HashPassword(employee, password);
 
-        await _context.Employees.AddAsync(employee);
+        await _context.Employees.AddAsync(employee, cancellationToken);
 
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (exception.InnerException is SqlException sqlException &&
+                  sqlException.Number is 2601 or 2627)
+        {
+            if (await _context.Employees.AnyAsync(
+                    e => e.Role == EmployeeRole.Admin,
+                    cancellationToken))
+            {
+                return;
+            }
+
+            throw;
+        }
     }
 }

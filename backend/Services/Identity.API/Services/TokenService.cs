@@ -43,6 +43,11 @@ public class TokenService : ITokenService
                 employee.EmployeeCode),
 
             new Claim(
+                "tokenVersion",
+                employee.TokenVersion.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture)),
+
+            new Claim(
                 JwtRegisteredClaimNames.Jti,
                 Guid.NewGuid().ToString())
         };

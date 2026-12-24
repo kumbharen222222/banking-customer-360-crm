@@ -3,6 +3,7 @@ using Identity.API.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using Microsoft.AspNetCore.RateLimiting;
 
 
 namespace Identity.API.Controllers;
@@ -20,6 +21,7 @@ public class AuthController : ControllerBase
 
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting("login")]
     public async Task<IActionResult> Login(
         [FromBody] LoginRequest request,
         CancellationToken cancellationToken)
@@ -30,13 +32,35 @@ public class AuthController : ControllerBase
 
         if (response is null)
         {
-            return Unauthorized(new
-            {
-                Message = "Invalid email or password."
-            });
+            return Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "Invalid email or password.");
         }
 
         return Ok(response);
+    }
+
+    [HttpPost("change-password")]
+    [Authorize]
+    public async Task<IActionResult> ChangePassword(
+        [FromBody] ChangePasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var employeeIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(employeeIdClaim, out var employeeId))
+        {
+            return Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "The access token is invalid.");
+        }
+
+        await _authService.ChangePasswordAsync(
+            employeeId,
+            request.CurrentPassword,
+            request.NewPassword,
+            cancellationToken);
+
+        return NoContent();
     }
 
     [HttpGet("me")]
@@ -49,7 +73,9 @@ public async Task<IActionResult> Me(
 
     if (!Guid.TryParse(employeeIdClaim, out var employeeId))
     {
-        return Unauthorized();
+        return Problem(
+            statusCode: StatusCodes.Status401Unauthorized,
+            title: "The access token is invalid.");
     }
 
     var employee = await _authService.GetCurrentEmployeeAsync(
@@ -58,10 +84,9 @@ public async Task<IActionResult> Me(
 
     if (employee is null)
     {
-        return Unauthorized(new
-        {
-            Message = "Employee account is unavailable."
-        });
+        return Problem(
+            statusCode: StatusCodes.Status401Unauthorized,
+            title: "Employee account is unavailable.");
     }
 
     return Ok(employee);

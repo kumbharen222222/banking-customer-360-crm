@@ -18,6 +18,8 @@ public class Employee
 
     public bool IsActive { get; set; } = true;
 
+    public int TokenVersion { get; set; } = 0;
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime? UpdatedAt { get; set; }

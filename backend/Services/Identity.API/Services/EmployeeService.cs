@@ -6,6 +6,9 @@ using Identity.API.Models;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Identity.API.DTOs.Common;
+using Identity.API.Models.Enums;
+using System.Data;
+using System.ComponentModel.DataAnnotations;
 
 namespace Identity.API.Services;
 
@@ -64,6 +67,7 @@ public class EmployeeService : IEmployeeService
             Email = email,
             Role = request.Role!.Value,
             IsActive = true,
+            TokenVersion = 0,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -249,5 +253,154 @@ public async Task<EmployeeResponse?> UpdateAsync(
     }
 
     return MapToResponse(employee);
+}
+
+public async Task<EmployeeResponse?> UpdateRoleAsync(
+    Guid employeeId,
+    EmployeeRole role,
+    Guid requestingEmployeeId,
+    int requestingTokenVersion,
+    CancellationToken cancellationToken = default)
+{
+    if (!Enum.IsDefined(role))
+    {
+        throw new ValidationException("The requested employee role is invalid.");
+    }
+
+    return await UpdatePrivilegeStateAsync(
+        employeeId,
+        requestingEmployeeId,
+        requestingTokenVersion,
+        role,
+        null,
+        cancellationToken);
+}
+
+public async Task<EmployeeResponse?> UpdateStatusAsync(
+    Guid employeeId,
+    bool isActive,
+    Guid requestingEmployeeId,
+    int requestingTokenVersion,
+    CancellationToken cancellationToken = default)
+{
+    return await UpdatePrivilegeStateAsync(
+        employeeId,
+        requestingEmployeeId,
+        requestingTokenVersion,
+        null,
+        isActive,
+        cancellationToken);
+}
+
+private async Task<EmployeeResponse?> UpdatePrivilegeStateAsync(
+    Guid employeeId,
+    Guid requestingEmployeeId,
+    int requestingTokenVersion,
+    EmployeeRole? requestedRole,
+    bool? requestedIsActive,
+    CancellationToken cancellationToken)
+{
+    await using var transaction = await _context.Database.BeginTransactionAsync(
+        IsolationLevel.Serializable,
+        cancellationToken);
+
+    await _context.Database.ExecuteSqlRawAsync(
+        """
+        DECLARE @lockResult int;
+        EXEC @lockResult = sys.sp_getapplock
+            @Resource = 'Identity.ActiveAdminInvariant',
+            @LockMode = 'Exclusive',
+            @LockOwner = 'Transaction',
+            @LockTimeout = 10000;
+        IF @lockResult < 0
+            THROW 51000, 'Could not acquire the administrator state lock.', 1;
+        """,
+        cancellationToken);
+
+    var requester = await _context.Employees
+        .AsNoTracking()
+        .Where(e => e.Id == requestingEmployeeId)
+        .Select(e => new { e.IsActive, e.Role, e.TokenVersion })
+        .FirstOrDefaultAsync(cancellationToken);
+
+    if (requester is null ||
+        !requester.IsActive ||
+        requester.Role != EmployeeRole.Admin ||
+        requester.TokenVersion != requestingTokenVersion)
+    {
+        throw new UnauthorizedAccessException("Administrator authorization is no longer valid.");
+    }
+
+    var employee = await _context.Employees
+        .AsNoTracking()
+        .FirstOrDefaultAsync(e => e.Id == employeeId, cancellationToken);
+
+    if (employee is null)
+    {
+        return null;
+    }
+
+    var resultingRole = requestedRole ?? employee.Role;
+    var resultingIsActive = requestedIsActive ?? employee.IsActive;
+    var roleChanged = resultingRole != employee.Role;
+    var statusChanged = resultingIsActive != employee.IsActive;
+
+    var removesActiveAdministrator =
+        employee.IsActive &&
+        employee.Role == EmployeeRole.Admin &&
+        (resultingRole != EmployeeRole.Admin || !resultingIsActive);
+
+    if (removesActiveAdministrator)
+    {
+        var activeAdministratorCount = await _context.Employees
+            .CountAsync(e => e.IsActive && e.Role == EmployeeRole.Admin, cancellationToken);
+
+        if (activeAdministratorCount <= 1)
+        {
+            throw new ConflictException("The last active administrator cannot be demoted or deactivated.");
+        }
+    }
+
+    if (employee.Id == requestingEmployeeId &&
+        employee.Role == EmployeeRole.Admin &&
+        roleChanged &&
+        resultingRole != EmployeeRole.Admin)
+    {
+        throw new ConflictException("Administrators cannot demote themselves.");
+    }
+
+    if (employee.Id == requestingEmployeeId &&
+        employee.Role == EmployeeRole.Admin &&
+        statusChanged &&
+        !resultingIsActive)
+    {
+        throw new ConflictException("Administrators cannot deactivate themselves.");
+    }
+
+    if (!roleChanged && !statusChanged)
+    {
+        await transaction.CommitAsync(cancellationToken);
+        return MapToResponse(employee);
+    }
+
+    var updatedAt = DateTime.UtcNow;
+    var updated = await _context.Employees
+        .Where(e => e.Id == employeeId)
+        .ExecuteUpdateAsync(setters => setters
+            .SetProperty(e => e.Role, resultingRole)
+            .SetProperty(e => e.IsActive, resultingIsActive)
+            .SetProperty(e => e.TokenVersion, e => e.TokenVersion + 1)
+            .SetProperty(e => e.UpdatedAt, updatedAt), cancellationToken);
+
+    if (updated == 0)
+    {
+        return null;
+    }
+
+    await transaction.CommitAsync(cancellationToken);
+    var response = MapToResponse(employee);
+    response.Role = resultingRole;
+    response.IsActive = resultingIsActive;
+    return response;
 }
 }

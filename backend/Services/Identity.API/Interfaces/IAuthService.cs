@@ -12,4 +12,10 @@ public interface IAuthService
     Task<EmployeeResponse?> GetCurrentEmployeeAsync(
     Guid employeeId,
     CancellationToken cancellationToken = default);
+
+    Task ChangePasswordAsync(
+        Guid employeeId,
+        string currentPassword,
+        string newPassword,
+        CancellationToken cancellationToken = default);
 }
