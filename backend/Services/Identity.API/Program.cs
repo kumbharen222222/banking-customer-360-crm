@@ -87,6 +87,7 @@ try
 
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IEmployeeService, EmployeeService>();
     var app = builder.Build();
     app.UseSerilogRequestLogging();
     app.UseExceptionHandler();
