@@ -13,6 +13,8 @@ using Identity.API.Data.Seed;
 using Identity.API.Models.Settings;
 
 
+
+
 Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger();
 
 try
@@ -54,7 +56,26 @@ try
                 };
             });
     }
-    builder.Services.AddAuthorization();
+    builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("AdminOnly", policy =>
+        policy.RequireRole("Admin"));
+
+    options.AddPolicy("CustomerManagement", policy =>
+        policy.RequireRole(
+            "Admin",
+            "RelationshipManager"));
+
+    options.AddPolicy("ComplaintManagement", policy =>
+        policy.RequireRole(
+            "Admin",
+            "SupportAgent"));
+
+    options.AddPolicy("OperationsManagement", policy =>
+        policy.RequireRole(
+            "Admin",
+            "OperationsOfficer"));
+});
 
     builder.Services.AddScoped<IPasswordService, PasswordService>();
     builder.Services.AddScoped<AdminSeeder>();
@@ -65,6 +86,7 @@ try
         JwtSettings.SectionName));
 
 builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
     var app = builder.Build();
     app.UseSerilogRequestLogging();
     app.UseExceptionHandler();
