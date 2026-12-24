@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using ServiceRequest.API.DTOs;
 using ServiceRequest.API.Enums;
 using ServiceRequest.API.Interfaces;
@@ -7,6 +8,7 @@ namespace ServiceRequest.API.Controllers;
 
 [ApiController]
 [Route("api/service-requests")]
+[Authorize]
 public class ServiceRequestsController : ControllerBase
 {
     private readonly IServiceRequestService _service;

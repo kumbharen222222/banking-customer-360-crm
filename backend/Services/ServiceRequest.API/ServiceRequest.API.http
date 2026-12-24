@@ -1,6 +1,144 @@
-@ServiceRequest.API_HostAddress = http://localhost:5205
+@baseUrl = http://localhost:5004
+@identityUrl = http://localhost:5005
+@employeeToken = {{employeeToken}}
+@invalidToken = not-a-jwt
+@requestId = 00000000-0000-0000-0000-000000000001
+@customerId = 00000000-0000-0000-0000-000000000002
+@employeeId = 00000000-0000-0000-0000-000000000003
+@communicationId = 00000000-0000-0000-0000-000000000004
 
-GET {{ServiceRequest.API_HostAddress}}/weatherforecast/
-Accept: application/json
+# Set employeeToken in a local REST-client environment. Obtain it from Identity.API.
+# Configure the same Jwt:SigningKey as Identity.API using User Secrets or an environment variable.
+# Example (replace locally; do not commit the value):
+# dotnet user-secrets set "Jwt:SigningKey" "<same local Identity.API key>" --project .\ServiceRequest.API.csproj
 
-###
+### Health
+GET {{baseUrl}}/health
+
+### Service information
+GET {{baseUrl}}/api/info
+
+### OpenAPI (Development)
+GET {{baseUrl}}/openapi/v1.json
+
+### Swagger UI (Development)
+GET {{baseUrl}}/swagger/index.html
+
+### Unauthenticated request is rejected (401)
+GET {{baseUrl}}/api/service-requests
+Authorization: Bearer {{invalidToken}}
+
+### Create service request (copy returned request id)
+POST {{baseUrl}}/api/service-requests
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+{
+  "customerId": "{{customerId}}",
+  "requestType": "ChequeBook",
+  "description": "Request a replacement cheque book",
+  "priority": "Normal"
+}
+
+### Invalid service request is rejected (400)
+POST {{baseUrl}}/api/service-requests
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+{
+  "customerId": "00000000-0000-0000-0000-000000000000",
+  "requestType": "ChequeBook",
+  "description": "",
+  "priority": "Normal"
+}
+
+### List service requests
+GET {{baseUrl}}/api/service-requests
+Authorization: Bearer {{employeeToken}}
+
+### Get service request by id
+GET {{baseUrl}}/api/service-requests/{{requestId}}
+Authorization: Bearer {{employeeToken}}
+
+### Get requests for a customer
+GET {{baseUrl}}/api/service-requests/customer/{{customerId}}
+Authorization: Bearer {{employeeToken}}
+
+### Filter requests by status
+GET {{baseUrl}}/api/service-requests/status/Pending
+Authorization: Bearer {{employeeToken}}
+
+### Update service request description and priority
+PUT {{baseUrl}}/api/service-requests/{{requestId}}
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+{
+  "description": "Replacement cheque book requested by customer",
+  "priority": "High"
+}
+
+### Assign request to an employee (body is a JSON Guid)
+PATCH {{baseUrl}}/api/service-requests/{{requestId}}/assign
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+"{{employeeId}}"
+
+### Cancel request
+PATCH {{baseUrl}}/api/service-requests/{{requestId}}/cancel
+Authorization: Bearer {{employeeToken}}
+
+### List pending requests for approval
+GET {{baseUrl}}/api/approvals/pending
+Authorization: Bearer {{employeeToken}}
+
+### Approve a request
+POST {{baseUrl}}/api/approvals/{{requestId}}/approve
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+{
+  "approverId": "{{employeeId}}",
+  "remarks": "Verified and approved"
+}
+
+### Reject a request (remarks required)
+POST {{baseUrl}}/api/approvals/{{requestId}}/reject
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+{
+  "approverId": "{{employeeId}}",
+  "remarks": "Required information is missing"
+}
+
+### Get approval history for a request
+GET {{baseUrl}}/api/approvals/{{requestId}}/history
+Authorization: Bearer {{employeeToken}}
+
+### Record a communication
+POST {{baseUrl}}/api/communications
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+{
+  "serviceRequestId": "{{requestId}}",
+  "customerId": "{{customerId}}",
+  "channel": "Email",
+  "subject": "Service request update",
+  "message": "Your request is being reviewed.",
+  "communicatedBy": "{{employeeId}}"
+}
+
+### Get a communication by id
+GET {{baseUrl}}/api/communications/{{communicationId}}
+Authorization: Bearer {{employeeToken}}
+
+### List communications for a request
+GET {{baseUrl}}/api/communications/request/{{requestId}}
+Authorization: Bearer {{employeeToken}}
+
+### List communications for a customer
+GET {{baseUrl}}/api/communications/customer/{{customerId}}
+Authorization: Bearer {{employeeToken}}

@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using ServiceRequest.API.DTOs;
 using ServiceRequest.API.Interfaces;
 
@@ -6,6 +7,7 @@ namespace ServiceRequest.API.Controllers;
 
 [ApiController]
 [Route("api/communications")]
+[Authorize]
 public class CommunicationsController : ControllerBase
 {
     private readonly ICommunicationService _service;
