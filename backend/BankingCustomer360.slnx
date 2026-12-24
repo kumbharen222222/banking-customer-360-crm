@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/Gateway/">
+    <Project Path="Gateway/Banking.ApiGateway/Banking.ApiGateway.csproj" />
+  </Folder>
+  <Folder Name="/Services/">
+    <Project Path="Services/Account.API/Account.API.csproj" />
+    <Project Path="Services/Complaint.API/Complaint.API.csproj" />
+    <Project Path="Services/Customer.API/Customer.API.csproj" />
+    <Project Path="Services/Identity.API/Identity.API.csproj" />
+    <Project Path="Services/ServiceRequest.API/ServiceRequest.API.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/Account.Tests/Account.Tests.csproj" />
+    <Project Path="Tests/Complaint.Tests/Complaint.Tests.csproj" />
+    <Project Path="Tests/Customer.Tests/Customer.Tests.csproj" />
+    <Project Path="Tests/Identity.Tests/Identity.Tests.csproj" />
+    <Project Path="Tests/ServiceRequest.Tests/ServiceRequest.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/banking-portal/package-lock.json
+      - name: Restore backend
+        run: dotnet restore backend/BankingCustomer360.slnx
+      - name: Build backend
+        run: dotnet build backend/BankingCustomer360.slnx --no-restore
+      - name: Test backend
+        run: dotnet test backend/BankingCustomer360.slnx --no-build
+      - name: Install frontend dependencies
+        working-directory: frontend/banking-portal
+        run: npm ci
+      - name: Build Angular
+        working-directory: frontend/banking-portal
+        run: npm run build
