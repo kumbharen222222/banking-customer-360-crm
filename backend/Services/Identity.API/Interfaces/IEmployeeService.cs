@@ -16,4 +16,9 @@ public interface IEmployeeService
 Task<EmployeeResponse?> GetByIdAsync(
     Guid employeeId,
     CancellationToken cancellationToken = default);
+
+Task<EmployeeResponse?> UpdateAsync(
+    Guid employeeId,
+    UpdateEmployeeRequest request,
+    CancellationToken cancellationToken = default);
 }

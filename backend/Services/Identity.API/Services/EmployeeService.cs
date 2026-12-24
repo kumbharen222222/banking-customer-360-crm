@@ -181,4 +181,73 @@ public async Task<EmployeeResponse?> GetByIdAsync(
         })
         .FirstOrDefaultAsync(cancellationToken);
 }
+
+public async Task<EmployeeResponse?> UpdateAsync(
+    Guid employeeId,
+    UpdateEmployeeRequest request,
+    CancellationToken cancellationToken = default)
+{
+    var employee = await _context.Employees
+        .FirstOrDefaultAsync(
+            e => e.Id == employeeId,
+            cancellationToken);
+
+    if (employee is null)
+    {
+        return null;
+    }
+
+    var email = request.Email
+        .Trim()
+        .ToLowerInvariant();
+
+    var employeeCode = request.EmployeeCode
+        .Trim()
+        .ToUpperInvariant();
+
+    // Check duplicate email
+    var emailExists = await _context.Employees
+        .AnyAsync(
+            e => e.Email == email &&
+                 e.Id != employeeId,
+            cancellationToken);
+
+    if (emailExists)
+    {
+        throw new ConflictException(
+            "An employee with this email already exists.");
+    }
+
+    // Check duplicate employee code
+    var codeExists = await _context.Employees
+        .AnyAsync(
+            e => e.EmployeeCode == employeeCode &&
+                 e.Id != employeeId,
+            cancellationToken);
+
+    if (codeExists)
+    {
+        throw new ConflictException(
+            "An employee with this code already exists.");
+    }
+
+    employee.FullName = request.FullName.Trim();
+    employee.Email = email;
+    employee.EmployeeCode = employeeCode;
+    employee.UpdatedAt = DateTime.UtcNow;
+
+    try
+    {
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+    catch (DbUpdateException ex)
+        when (ex.InnerException is SqlException sqlException
+              && sqlException.Number is 2601 or 2627)
+    {
+        throw new ConflictException(
+            "Employee email or code already exists.");
+    }
+
+    return MapToResponse(employee);
+}
 }

@@ -74,4 +74,36 @@ public async Task<IActionResult> GetById(
 
     return Ok(employee);
 }
+
+[HttpPut("{id:guid}")]
+public async Task<IActionResult> Update(
+    Guid id,
+    [FromBody] UpdateEmployeeRequest request,
+    CancellationToken cancellationToken)
+{
+    try
+    {
+        var employee = await _employeeService.UpdateAsync(
+            id,
+            request,
+            cancellationToken);
+
+        if (employee is null)
+        {
+            return NotFound(new
+            {
+                Message = "Employee not found."
+            });
+        }
+
+        return Ok(employee);
+    }
+    catch (ConflictException ex)
+    {
+        return Conflict(new
+        {
+            Message = ex.Message
+        });
+    }
+}
 }
