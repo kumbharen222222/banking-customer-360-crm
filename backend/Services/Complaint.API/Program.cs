@@ -11,13 +11,21 @@ try
 {
     var builder = WebApplication.CreateBuilder(args);
     builder.Host.UseSerilog((context, logger) => logger.ReadFrom.Configuration(context.Configuration).WriteTo.Console().Enrich.FromLogContext());
+    var connectionString = builder.Configuration.GetConnectionString("ComplaintDatabase");
+    if (string.IsNullOrWhiteSpace(connectionString))
+    {
+        throw new InvalidOperationException(
+            "Connection string 'ComplaintDatabase' is missing. Configure ConnectionStrings:ComplaintDatabase in appsettings.Development.json, User Secrets, or the ConnectionStrings__ComplaintDatabase environment variable.");
+    }
+
     builder.Services.AddControllers().AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
     builder.Services.AddOpenApi();
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddSwaggerGen();
     builder.Services.AddProblemDetails();
     builder.Services.AddHealthChecks();
-    builder.Services.AddDbContext<ComplaintDbContext>(options => options.UseSqlServer(builder.Configuration.GetConnectionString("ComplaintDatabase")));
+    builder.Services.AddDbContext<ComplaintDbContext>(options =>
+        options.UseSqlServer(connectionString, sqlServerOptions => sqlServerOptions.EnableRetryOnFailure()));
     var jwt = builder.Configuration.GetSection("Jwt");
     var signingKey = jwt["SigningKey"] ?? "configure-in-user-secrets";
     if (!string.IsNullOrWhiteSpace(signingKey) && signingKey != "configure-in-user-secrets")
