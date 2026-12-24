@@ -10,6 +10,8 @@ using Identity.API.Interfaces;
 using Identity.API.Services;
 using Identity.API.Data.Seed;
 
+using Identity.API.Models.Settings;
+
 
 Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger();
 
@@ -57,6 +59,12 @@ try
     builder.Services.AddScoped<IPasswordService, PasswordService>();
     builder.Services.AddScoped<AdminSeeder>();
 
+
+    builder.Services.Configure<JwtSettings>(
+    builder.Configuration.GetSection(
+        JwtSettings.SectionName));
+
+builder.Services.AddScoped<ITokenService, TokenService>();
     var app = builder.Build();
     app.UseSerilogRequestLogging();
     app.UseExceptionHandler();
