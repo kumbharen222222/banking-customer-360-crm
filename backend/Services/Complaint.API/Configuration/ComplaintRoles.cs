@@ -2,28 +2,28 @@ namespace Complaint.API.Configuration;
 
 public static class ComplaintRoles
 {
-    public const string CustomerServiceAgent = "Customer Service Agent";
-    public const string ComplaintSupervisor = "Complaint Supervisor";
-    public const string AuthorizedManager = "Authorized Manager";
-    public const string SystemAdministrator = "System Administrator";
+    public const string SupportAgent = "SupportAgent";
+    public const string OperationsOfficer = "OperationsOfficer";
+    public const string RelationshipManager = "RelationshipManager";
+    public const string Admin = "Admin";
 
     public const string All =
-        CustomerServiceAgent + "," +
-        ComplaintSupervisor + "," +
-        AuthorizedManager + "," +
-        SystemAdministrator;
+        SupportAgent + "," +
+        OperationsOfficer + "," +
+        RelationshipManager + "," +
+        Admin;
 
     public const string AgentsSupervisorsAdministrators =
-        CustomerServiceAgent + "," +
-        ComplaintSupervisor + "," +
-        SystemAdministrator;
+        SupportAgent + "," +
+        OperationsOfficer + "," +
+        Admin;
 
     public const string SupervisorsAdministrators =
-        ComplaintSupervisor + "," +
-        SystemAdministrator;
+        OperationsOfficer + "," +
+        Admin;
 
     public const string SupervisorsManagersAdministrators =
-        ComplaintSupervisor + "," +
-        AuthorizedManager + "," +
-        SystemAdministrator;
+        OperationsOfficer + "," +
+        RelationshipManager + "," +
+        Admin;
 }

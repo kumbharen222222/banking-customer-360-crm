@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using ServiceRequest.API.Data;
 using ServiceRequest.API.DTOs;
 using ServiceRequest.API.Enums;
@@ -16,7 +16,7 @@ public class ServiceRequestService : IServiceRequestService
         _context = context;
     }
 
-    public async Task<Models.ServiceRequest> CreateAsync(CreateServiceRequestDto dto)
+    public async Task<Models.ServiceRequest> CreateAsync(CreateServiceRequestDto dto, Guid actorId)
     {
         var request = new Models.ServiceRequest
         {
@@ -34,7 +34,7 @@ public class ServiceRequestService : IServiceRequestService
             ServiceRequestId = request.Id,
             OldStatus = RequestStatus.Pending,
             NewStatus = RequestStatus.Pending,
-            ChangedBy = Guid.Empty,
+            ChangedBy = actorId,
             Remarks = "Request created"
         });
 
@@ -87,13 +87,13 @@ public class ServiceRequestService : IServiceRequestService
         return request;
     }
 
-    public async Task<Models.ServiceRequest?> AssignAsync(Guid id, Guid employeeId)
+    public async Task<Models.ServiceRequest?> AssignAsync(Guid id, Guid assigneeEmployeeId, Guid actorId)
     {
         var request = await _context.ServiceRequests.FindAsync(id);
         if (request == null) return null;
 
         var oldStatus = request.Status;
-        request.AssignedTo = employeeId;
+        request.AssignedTo = assigneeEmployeeId;
         if (request.Status == RequestStatus.Pending)
             request.Status = RequestStatus.UnderReview;
         request.UpdatedAt = DateTime.UtcNow;
@@ -103,7 +103,7 @@ public class ServiceRequestService : IServiceRequestService
             ServiceRequestId = request.Id,
             OldStatus = oldStatus,
             NewStatus = request.Status,
-            ChangedBy = employeeId,
+            ChangedBy = actorId,
             Remarks = "Assigned to employee"
         });
 
@@ -111,7 +111,7 @@ public class ServiceRequestService : IServiceRequestService
         return request;
     }
 
-    public async Task<(bool Success, string? Error, Models.ServiceRequest? Request)> CancelAsync(Guid id)
+    public async Task<(bool Success, string? Error, Models.ServiceRequest? Request)> CancelAsync(Guid id, Guid actorId)
     {
         var request = await _context.ServiceRequests.FindAsync(id);
         if (request == null) return (false, "Not found", null);
@@ -128,7 +128,7 @@ public class ServiceRequestService : IServiceRequestService
             ServiceRequestId = request.Id,
             OldStatus = oldStatus,
             NewStatus = RequestStatus.Cancelled,
-            ChangedBy = Guid.Empty,
+            ChangedBy = actorId,
             Remarks = "Request cancelled"
         });
 

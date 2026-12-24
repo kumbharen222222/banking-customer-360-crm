@@ -1,5 +1,7 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ServiceRequest.API.Configuration;
 using ServiceRequest.API.DTOs;
 using ServiceRequest.API.Enums;
 using ServiceRequest.API.Interfaces;
@@ -8,7 +10,7 @@ namespace ServiceRequest.API.Controllers;
 
 [ApiController]
 [Route("api/service-requests")]
-[Authorize]
+[Authorize(Policy = ServiceRequestRoles.AllEmployeesPolicy)]
 public class ServiceRequestsController : ControllerBase
 {
     private readonly IServiceRequestService _service;
@@ -21,10 +23,13 @@ public class ServiceRequestsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create(CreateServiceRequestDto dto)
     {
+        var actorId = GetEmployeeId();
+        if (actorId is null) return Unauthorized();
+
         if (dto.CustomerId == Guid.Empty || string.IsNullOrWhiteSpace(dto.Description))
             return BadRequest("CustomerId and Description are required.");
 
-        var request = await _service.CreateAsync(dto);
+        var request = await _service.CreateAsync(dto, actorId.Value);
         return CreatedAtAction(nameof(GetById), new { id = request.Id }, request);
     }
 
@@ -54,17 +59,34 @@ public class ServiceRequestsController : ControllerBase
     }
 
     [HttpPatch("{id:guid}/assign")]
+    [Authorize(Policy = ServiceRequestRoles.OperationsOrAdminPolicy)]
     public async Task<IActionResult> Assign(Guid id, [FromBody] Guid employeeId)
     {
-        var updated = await _service.AssignAsync(id, employeeId);
+        var actorId = GetEmployeeId();
+        if (actorId is null) return Unauthorized();
+
+        if (employeeId == Guid.Empty)
+            return BadRequest("A valid assignee employeeId is required.");
+
+        var updated = await _service.AssignAsync(id, employeeId, actorId.Value);
         return updated == null ? NotFound() : Ok(updated);
     }
 
     [HttpPatch("{id:guid}/cancel")]
+    [Authorize(Policy = ServiceRequestRoles.OperationsOrAdminPolicy)]
     public async Task<IActionResult> Cancel(Guid id)
     {
-        var (success, error, request) = await _service.CancelAsync(id);
+        var actorId = GetEmployeeId();
+        if (actorId is null) return Unauthorized();
+
+        var (success, error, request) = await _service.CancelAsync(id, actorId.Value);
         if (!success) return error == "Not found" ? NotFound() : BadRequest(error);
         return Ok(request);
+    }
+
+    private Guid? GetEmployeeId()
+    {
+        var value = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        return Guid.TryParse(value, out var id) && id != Guid.Empty ? id : null;
     }
 }

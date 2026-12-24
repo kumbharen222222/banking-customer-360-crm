@@ -1,9 +1,12 @@
+using System.Globalization;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
+using ServiceRequest.API.Configuration;
 using ServiceRequest.API.Data;
 using ServiceRequest.API.Interfaces;
 using ServiceRequest.API.Services;
@@ -44,7 +47,8 @@ try
     var signingKey = jwt["SigningKey"];
     if (string.IsNullOrWhiteSpace(issuer) ||
         string.IsNullOrWhiteSpace(audience) ||
-        string.IsNullOrWhiteSpace(signingKey))
+        string.IsNullOrWhiteSpace(signingKey) ||
+        string.Equals(signingKey.Trim(), "configure-in-user-secrets", StringComparison.OrdinalIgnoreCase))
     {
         throw new InvalidOperationException(
             "Jwt:Issuer, Jwt:Audience, and Jwt:SigningKey must be configured.");
@@ -53,6 +57,12 @@ try
     if (Encoding.UTF8.GetByteCount(signingKey) < 32)
     {
         throw new InvalidOperationException("Jwt:SigningKey must contain at least 32 UTF-8 bytes.");
+    }
+
+    if (!int.TryParse(jwt["ExpirationMinutes"], NumberStyles.None, CultureInfo.InvariantCulture, out var expirationMinutes) ||
+        expirationMinutes <= 0)
+    {
+        throw new InvalidOperationException("Jwt:ExpirationMinutes must be a positive integer.");
     }
 
     builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -67,12 +77,48 @@ try
                 ValidAudience = audience,
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
+                ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+                RequireSignedTokens = true,
                 ValidateLifetime = true,
+                RequireExpirationTime = true,
                 ClockSkew = TimeSpan.Zero
+            };
+            options.Events = new JwtBearerEvents
+            {
+                OnTokenValidated = context =>
+                {
+                    var principal = context.Principal;
+                    var employeeId = principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                    var role = principal?.FindFirstValue(ClaimTypes.Role);
+                    var tokenVersion = principal?.FindFirstValue("tokenVersion");
+                    var validEmployee = Guid.TryParse(employeeId, out var parsedId) && parsedId != Guid.Empty;
+                    var validRole = role is
+                        ServiceRequestRoles.Admin or
+                        ServiceRequestRoles.RelationshipManager or
+                        ServiceRequestRoles.SupportAgent or
+                        ServiceRequestRoles.OperationsOfficer;
+                    var validVersion = int.TryParse(
+                        tokenVersion,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out var parsedVersion) && parsedVersion >= 0;
+                    if (!validEmployee || !validRole || !validVersion)
+                    {
+                        context.Fail("The employee token claims are invalid.");
+                    }
+
+                    return Task.CompletedTask;
+                }
             };
         });
 
-    builder.Services.AddAuthorization();
+    builder.Services.AddAuthorization(options =>
+    {
+        options.AddPolicy(ServiceRequestRoles.AllEmployeesPolicy, policy =>
+            policy.RequireRole(ServiceRequestRoles.All));
+        options.AddPolicy(ServiceRequestRoles.OperationsOrAdminPolicy, policy =>
+            policy.RequireRole(ServiceRequestRoles.OperationsOrAdmin));
+    });
 
     builder.Services.AddScoped<IServiceRequestService, ServiceRequestService>();
     builder.Services.AddScoped<IApprovalService, ApprovalService>();

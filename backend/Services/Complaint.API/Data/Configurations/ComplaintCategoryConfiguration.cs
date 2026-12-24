@@ -18,8 +18,7 @@ public sealed class ComplaintCategoryConfiguration : IEntityTypeConfiguration<Co
 
         builder.Property(category => category.CategoryName)
             .IsRequired()
-            .HasMaxLength(100)
-            .UseCollation("NOCASE");
+            .HasMaxLength(100);
 
         builder.Property(category => category.IsActive)
             .IsRequired();

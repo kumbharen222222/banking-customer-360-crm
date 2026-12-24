@@ -89,6 +89,7 @@ public sealed class ComplaintsController(IComplaintService complaintService) : C
             customerId,
             BuildQuery(page, pageSize, null, customerId, status, priority, null, null, createdFromUtc, createdToUtc, overdue),
             scope.AssignedToUserId,
+            Request.Headers.Authorization.ToString(),
             cancellationToken);
         return Ok(result);
     }
@@ -109,7 +110,11 @@ public sealed class ComplaintsController(IComplaintService complaintService) : C
             return Unauthorized();
         }
 
-        var response = await complaintService.CreateAsync(request, actorId, cancellationToken);
+        var response = await complaintService.CreateAsync(
+            request,
+            actorId,
+            Request.Headers.Authorization.ToString(),
+            cancellationToken);
         return CreatedAtAction(nameof(GetById), new { complaintId = response.ComplaintId }, response);
     }
 
@@ -172,8 +177,8 @@ public sealed class ComplaintsController(IComplaintService complaintService) : C
             return Unauthorized();
         }
 
-        var canClose = User.IsInRole(ComplaintRoles.ComplaintSupervisor) ||
-                       User.IsInRole(ComplaintRoles.SystemAdministrator);
+        var canClose = User.IsInRole(ComplaintRoles.OperationsOfficer) ||
+                       User.IsInRole(ComplaintRoles.Admin);
         if (request.Status == ComplaintStatus.Closed && !canClose)
         {
             return Forbid();
@@ -262,9 +267,9 @@ public sealed class ComplaintsController(IComplaintService complaintService) : C
     }
 
     private bool CanViewAllComplaints() =>
-        User.IsInRole(ComplaintRoles.ComplaintSupervisor) ||
-        User.IsInRole(ComplaintRoles.AuthorizedManager) ||
-        User.IsInRole(ComplaintRoles.SystemAdministrator);
+        User.IsInRole(ComplaintRoles.OperationsOfficer) ||
+        User.IsInRole(ComplaintRoles.RelationshipManager) ||
+        User.IsInRole(ComplaintRoles.Admin);
 
     private (string? AssignedToUserId, bool ActorMissing) GetAssignedToScope()
     {
@@ -278,8 +283,8 @@ public sealed class ComplaintsController(IComplaintService complaintService) : C
     }
 
     private string? GetActorId() =>
-        User.FindFirstValue("sub") ??
-        User.FindFirstValue(ClaimTypes.NameIdentifier);
+        User.FindFirstValue(ClaimTypes.NameIdentifier) ??
+        User.FindFirstValue("sub");
 
     private static ComplaintListQuery BuildQuery(
         int page,

@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using ServiceRequest.API.Data;
 using ServiceRequest.API.DTOs;
 using ServiceRequest.API.Interfaces;
@@ -15,7 +15,7 @@ public class CommunicationService : ICommunicationService
         _context = context;
     }
 
-    public async Task<(bool Success, string? Error, Communication? Communication)> CreateAsync(CreateCommunicationDto dto)
+    public async Task<(bool Success, string? Error, Communication? Communication)> CreateAsync(CreateCommunicationDto dto, Guid actorId)
     {
         var exists = await _context.ServiceRequests.AnyAsync(x => x.Id == dto.ServiceRequestId);
         if (!exists) return (false, "Service request not found.", null);
@@ -27,7 +27,7 @@ public class CommunicationService : ICommunicationService
             Channel = dto.Channel,
             Subject = dto.Subject,
             Message = dto.Message,
-            CommunicatedBy = dto.CommunicatedBy
+            CommunicatedBy = actorId
         };
 
         _context.Communications.Add(comm);

@@ -18,6 +18,9 @@ public sealed class ComplaintConfiguration : IEntityTypeConfiguration<ComplaintE
         builder.Property(complaint => complaint.CustomerId)
             .IsRequired();
 
+        builder.Property(complaint => complaint.CustomerDisplayName)
+            .HasMaxLength(400);
+
         builder.Property(complaint => complaint.Title)
             .IsRequired()
             .HasMaxLength(200);

@@ -12,6 +12,7 @@ namespace Complaint.API.Services;
 
 public sealed class ComplaintService(
     ComplaintDbContext dbContext,
+    ICustomerApiClient customerApiClient,
     IOptions<ComplaintSlaOptions> slaOptions) : IComplaintService
 {
     private readonly ComplaintSlaOptions _sla = slaOptions.Value;
@@ -28,15 +29,10 @@ public sealed class ComplaintService(
         Guid customerId,
         ComplaintListQuery query,
         string? assignedToUserId,
+        string authorizationHeader,
         CancellationToken cancellationToken)
     {
-        var customerExists = await dbContext.Customers.AnyAsync(
-            customer => customer.CustomerId == customerId && customer.IsActive,
-            cancellationToken);
-        if (!customerExists)
-        {
-            throw new CustomerReferenceException();
-        }
+        await customerApiClient.GetActiveCustomerAsync(customerId, authorizationHeader, cancellationToken);
 
         return await GetListAsync(query with { CustomerId = customerId }, assignedToUserId, cancellationToken);
     }
@@ -55,12 +51,13 @@ public sealed class ComplaintService(
             return null;
         }
 
-        return await ToDetailResponseAsync(complaint, cancellationToken);
+        return ToDetailResponse(complaint);
     }
 
     public async Task<ComplaintDetailResponse> CreateAsync(
         CreateComplaintRequest request,
         string actorId,
+        string authorizationHeader,
         CancellationToken cancellationToken)
     {
         if (request.CustomerId == Guid.Empty)
@@ -73,15 +70,10 @@ public sealed class ComplaintService(
             throw new ComplaintValidationException("Priority is not supported.");
         }
 
-        var customer = await dbContext.Customers
-            .AsNoTracking()
-            .SingleOrDefaultAsync(
-                item => item.CustomerId == request.CustomerId && item.IsActive,
-                cancellationToken);
-        if (customer is null)
-        {
-            throw new CustomerReferenceException();
-        }
+        var customer = await customerApiClient.GetActiveCustomerAsync(
+            request.CustomerId,
+            authorizationHeader,
+            cancellationToken);
 
         var categoryName = request.Category.Trim();
         var category = await dbContext.ComplaintCategories
@@ -97,7 +89,8 @@ public sealed class ComplaintService(
         var complaint = new ComplaintEntity
         {
             ComplaintId = Guid.NewGuid(),
-            CustomerId = customer.CustomerId,
+            CustomerId = customer.Id,
+            CustomerDisplayName = customer.DisplayName,
             Title = request.Title.Trim(),
             Description = request.Description.Trim(),
             CategoryId = category.CategoryId,
@@ -120,7 +113,7 @@ public sealed class ComplaintService(
             now);
 
         await dbContext.SaveChangesAsync(cancellationToken);
-        return await ToDetailResponseAsync(complaint, cancellationToken);
+        return ToDetailResponse(complaint);
     }
 
     public async Task<ComplaintDetailResponse?> AssignAsync(
@@ -177,7 +170,7 @@ public sealed class ComplaintService(
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);
-        return await ToDetailResponseAsync(complaint, cancellationToken);
+        return ToDetailResponse(complaint);
     }
 
     public async Task<ComplaintDetailResponse?> ChangePriorityAsync(
@@ -223,7 +216,7 @@ public sealed class ComplaintService(
             now);
 
         await dbContext.SaveChangesAsync(cancellationToken);
-        return await ToDetailResponseAsync(complaint, cancellationToken);
+        return ToDetailResponse(complaint);
     }
 
     public async Task<ComplaintDetailResponse?> ChangeStatusAsync(
@@ -253,7 +246,7 @@ public sealed class ComplaintService(
                 request.Comment,
                 actorId,
                 cancellationToken);
-            return await ToDetailResponseAsync(complaint, cancellationToken);
+            return ToDetailResponse(complaint);
         }
 
         if (request.Status == ComplaintStatus.Closed && complaint.Status == ComplaintStatus.Resolved)
@@ -273,7 +266,7 @@ public sealed class ComplaintService(
                 actorId,
                 cancellationToken,
                 now);
-            return await ToDetailResponseAsync(complaint, cancellationToken);
+            return ToDetailResponse(complaint);
         }
 
         throw new ComplaintConflictException("Only Assigned complaints can move to InProgress and only Resolved complaints can move to Closed.");
@@ -309,7 +302,7 @@ public sealed class ComplaintService(
             now);
 
         await dbContext.SaveChangesAsync(cancellationToken);
-        return await ToDetailResponseAsync(complaint, cancellationToken);
+        return ToDetailResponse(complaint);
     }
 
     public async Task<ComplaintDetailResponse?> ResolveAsync(
@@ -342,7 +335,7 @@ public sealed class ComplaintService(
             cancellationToken,
             now);
 
-        return await ToDetailResponseAsync(complaint, cancellationToken);
+        return ToDetailResponse(complaint);
     }
 
     public async Task<ComplaintDashboardResponse> GetDashboardAsync(
@@ -526,21 +519,13 @@ public sealed class ComplaintService(
             .Include(complaint => complaint.Category)
             .Include(complaint => complaint.History);
 
-    private async Task<ComplaintDetailResponse> ToDetailResponseAsync(
-        ComplaintEntity complaint,
-        CancellationToken cancellationToken)
+    private ComplaintDetailResponse ToDetailResponse(ComplaintEntity complaint)
     {
-        var customerDisplayName = await dbContext.Customers
-            .AsNoTracking()
-            .Where(customer => customer.CustomerId == complaint.CustomerId)
-            .Select(customer => customer.DisplayName)
-            .SingleOrDefaultAsync(cancellationToken);
-
         var now = DateTimeOffset.UtcNow;
         return new ComplaintDetailResponse(
             complaint.ComplaintId,
             complaint.CustomerId,
-            customerDisplayName,
+            complaint.CustomerDisplayName,
             complaint.Title,
             complaint.Description,
             complaint.CategoryId,
