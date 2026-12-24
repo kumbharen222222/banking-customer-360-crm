@@ -19,6 +19,15 @@ public sealed class ComplaintExceptionHandler(ILogger<ComplaintExceptionHandler>
                 (StatusCodes.Status409Conflict, "Complaint conflict", conflict.Message),
             CustomerReferenceException customer =>
                 (StatusCodes.Status404NotFound, "Customer not found", customer.Message),
+            CustomerApiAuthenticationException =>
+                (StatusCodes.Status502BadGateway, "Customer service authentication failed",
+                    "Customer.API did not accept the forwarded authentication."),
+            CustomerApiUnavailableException =>
+                (StatusCodes.Status503ServiceUnavailable, "Customer service unavailable",
+                    "Customer.API could not complete the request."),
+            CustomerApiResponseException =>
+                (StatusCodes.Status502BadGateway, "Invalid customer service response",
+                    "Customer.API returned a response that Complaint.API could not process."),
             _ => (0, null, null)
         };
 
@@ -27,7 +36,10 @@ public sealed class ComplaintExceptionHandler(ILogger<ComplaintExceptionHandler>
             return false;
         }
 
-        logger.LogWarning(exception, "Complaint API request rejected with status {StatusCode}.", statusCode);
+        logger.LogWarning(
+            "Complaint API request rejected with status {StatusCode} ({ExceptionType}).",
+            statusCode,
+            exception.GetType().Name);
         httpContext.Response.StatusCode = statusCode;
         await httpContext.Response.WriteAsJsonAsync(
             new ProblemDetails

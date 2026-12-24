@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
 using Account.API.Data;
@@ -60,25 +62,70 @@ try
     });
 
     var jwt = builder.Configuration.GetSection("Jwt");
-    var signingKey = jwt["SigningKey"] ?? "configure-in-user-secrets";
+    var issuer = jwt["Issuer"];
+    var audience = jwt["Audience"];
+    var signingKey = jwt["SigningKey"];
+    if (string.IsNullOrWhiteSpace(issuer) ||
+        string.IsNullOrWhiteSpace(audience) ||
+        string.IsNullOrWhiteSpace(signingKey) ||
+        string.Equals(signingKey.Trim(), "configure-in-user-secrets", StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException(
+            "Jwt:Issuer, Jwt:Audience, and Jwt:SigningKey must be configured.");
+    }
+
+    if (Encoding.UTF8.GetByteCount(signingKey) < 32)
+    {
+        throw new InvalidOperationException("Jwt:SigningKey must contain at least 32 UTF-8 bytes.");
+    }
+
+    if (!int.TryParse(jwt["ExpirationMinutes"], NumberStyles.None, CultureInfo.InvariantCulture, out var expirationMinutes) ||
+        expirationMinutes <= 0)
+    {
+        throw new InvalidOperationException("Jwt:ExpirationMinutes must be a positive integer.");
+    }
+
     builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         .AddJwtBearer(options =>
         {
             options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
-            if (!string.IsNullOrWhiteSpace(signingKey) && signingKey != "configure-in-user-secrets")
+            options.TokenValidationParameters = new TokenValidationParameters
             {
-                options.TokenValidationParameters = new TokenValidationParameters
+                ValidateIssuer = true,
+                ValidIssuer = issuer,
+                ValidateAudience = true,
+                ValidAudience = audience,
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
+                ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+                RequireSignedTokens = true,
+                ValidateLifetime = true,
+                RequireExpirationTime = true,
+                ClockSkew = TimeSpan.Zero
+            };
+            options.Events = new JwtBearerEvents
+            {
+                OnTokenValidated = context =>
                 {
-                    ValidateIssuer = true,
-                    ValidIssuer = jwt["Issuer"],
-                    ValidateAudience = true,
-                    ValidAudience = jwt["Audience"],
-                    ValidateIssuerSigningKey = true,
-                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
-                    ValidateLifetime = true,
-                    ClockSkew = TimeSpan.Zero
-                };
-            }
+                    var principal = context.Principal;
+                    var employeeId = principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                    var role = principal?.FindFirstValue(ClaimTypes.Role);
+                    var tokenVersion = principal?.FindFirstValue("tokenVersion");
+                    var validEmployee = Guid.TryParse(employeeId, out var parsedId) && parsedId != Guid.Empty;
+                    var validRole = role is "Admin" or "RelationshipManager" or "SupportAgent" or "OperationsOfficer";
+                    var validVersion = int.TryParse(
+                        tokenVersion,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out var parsedVersion) && parsedVersion >= 0;
+                    if (!validEmployee || !validRole || !validVersion)
+                    {
+                        context.Fail("The employee token claims are invalid.");
+                    }
+
+                    return Task.CompletedTask;
+                }
+            };
         });
 
     builder.Services.AddAuthorization();

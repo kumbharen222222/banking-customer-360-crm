@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using ServiceRequest.API.Data;
 using ServiceRequest.API.DTOs;
 using ServiceRequest.API.Enums;
@@ -24,7 +24,7 @@ public class ApprovalService : IApprovalService
             .ToListAsync();
     }
 
-    public async Task<(bool Success, string? Error, Models.ServiceRequest? Request)> ApproveAsync(Guid requestId, ApproveRequestDto dto)
+    public async Task<(bool Success, string? Error, Models.ServiceRequest? Request)> ApproveAsync(Guid requestId, ApproveRequestDto dto, Guid actorId)
     {
         var request = await _context.ServiceRequests.FindAsync(requestId);
         if (request == null) return (false, "Not found", null);
@@ -39,7 +39,7 @@ public class ApprovalService : IApprovalService
         _context.RequestApprovals.Add(new RequestApproval
         {
             ServiceRequestId = requestId,
-            ApproverId = dto.ApproverId,
+            ApproverId = actorId,
             Decision = "Approved",
             Remarks = dto.Remarks
         });
@@ -49,7 +49,7 @@ public class ApprovalService : IApprovalService
             ServiceRequestId = requestId,
             OldStatus = oldStatus,
             NewStatus = RequestStatus.Approved,
-            ChangedBy = dto.ApproverId,
+            ChangedBy = actorId,
             Remarks = dto.Remarks ?? "Request approved"
         });
 
@@ -57,7 +57,7 @@ public class ApprovalService : IApprovalService
         return (true, null, request);
     }
 
-    public async Task<(bool Success, string? Error, Models.ServiceRequest? Request)> RejectAsync(Guid requestId, RejectRequestDto dto)
+    public async Task<(bool Success, string? Error, Models.ServiceRequest? Request)> RejectAsync(Guid requestId, RejectRequestDto dto, Guid actorId)
     {
         if (string.IsNullOrWhiteSpace(dto.Remarks))
             return (false, "Remarks/reason are required when rejecting a request.", null);
@@ -75,7 +75,7 @@ public class ApprovalService : IApprovalService
         _context.RequestApprovals.Add(new RequestApproval
         {
             ServiceRequestId = requestId,
-            ApproverId = dto.ApproverId,
+            ApproverId = actorId,
             Decision = "Rejected",
             Remarks = dto.Remarks
         });
@@ -85,7 +85,7 @@ public class ApprovalService : IApprovalService
             ServiceRequestId = requestId,
             OldStatus = oldStatus,
             NewStatus = RequestStatus.Rejected,
-            ChangedBy = dto.ApproverId,
+            ChangedBy = actorId,
             Remarks = dto.Remarks
         });
 

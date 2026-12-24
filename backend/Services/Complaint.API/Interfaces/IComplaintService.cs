@@ -13,6 +13,7 @@ public interface IComplaintService
         Guid customerId,
         ComplaintListQuery query,
         string? assignedToUserId,
+        string authorizationHeader,
         CancellationToken cancellationToken);
 
     Task<ComplaintDetailResponse?> GetByIdAsync(
@@ -23,6 +24,7 @@ public interface IComplaintService
     Task<ComplaintDetailResponse> CreateAsync(
         CreateComplaintRequest request,
         string actorId,
+        string authorizationHeader,
         CancellationToken cancellationToken);
 
     Task<ComplaintDetailResponse?> AssignAsync(

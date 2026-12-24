@@ -1,5 +1,7 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ServiceRequest.API.Configuration;
 using ServiceRequest.API.DTOs;
 using ServiceRequest.API.Interfaces;
 
@@ -7,7 +9,7 @@ namespace ServiceRequest.API.Controllers;
 
 [ApiController]
 [Route("api/communications")]
-[Authorize]
+[Authorize(Policy = ServiceRequestRoles.AllEmployeesPolicy)]
 public class CommunicationsController : ControllerBase
 {
     private readonly ICommunicationService _service;
@@ -20,7 +22,10 @@ public class CommunicationsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create(CreateCommunicationDto dto)
     {
-        var (success, error, comm) = await _service.CreateAsync(dto);
+        var actorId = GetEmployeeId();
+        if (actorId is null) return Unauthorized();
+
+        var (success, error, comm) = await _service.CreateAsync(dto, actorId.Value);
         if (!success) return NotFound(error);
         return CreatedAtAction(nameof(GetById), new { id = comm!.Id }, comm);
     }
@@ -39,4 +44,10 @@ public class CommunicationsController : ControllerBase
     [HttpGet("customer/{customerId:guid}")]
     public async Task<IActionResult> GetByCustomer(Guid customerId)
         => Ok(await _service.GetByCustomerAsync(customerId));
+
+    private Guid? GetEmployeeId()
+    {
+        var value = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        return Guid.TryParse(value, out var id) && id != Guid.Empty ? id : null;
+    }
 }

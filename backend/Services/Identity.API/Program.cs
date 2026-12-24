@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Security.Claims;
@@ -5,6 +6,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Serilog;
@@ -60,6 +62,32 @@ try
             "JWT configuration is incomplete. Configure issuer, audience, a 32-byte signing key, and a positive token expiration.");
     }
 
+    var trustedProxyAddresses = new List<IPAddress>();
+    foreach (var proxy in builder.Configuration
+        .GetSection("ForwardedHeaders:KnownProxies")
+        .Get<string[]>() ?? [])
+    {
+        if (!IPAddress.TryParse(proxy, out var ip))
+        {
+            throw new InvalidOperationException(
+                $"Invalid IP address '{proxy}' in ForwardedHeaders:KnownProxies.");
+        }
+
+        trustedProxyAddresses.Add(ip);
+    }
+
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.ForwardLimit = 1;
+        options.KnownProxies.Clear();
+        options.KnownIPNetworks.Clear();
+        foreach (var ip in trustedProxyAddresses)
+        {
+            options.KnownProxies.Add(ip);
+        }
+    });
+
     builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         .AddJwtBearer(options =>
     {
@@ -72,7 +100,10 @@ try
             ValidAudience = jwtSettings.Audience,
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.SigningKey)),
+            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+            RequireSignedTokens = true,
             ValidateLifetime = true,
+            RequireExpirationTime = true,
             ClockSkew = TimeSpan.Zero
         };
         options.Events = new JwtBearerEvents
@@ -169,6 +200,7 @@ try
     builder.Services.AddScoped<IEmployeeService, EmployeeService>();
 
     var app = builder.Build();
+    app.UseForwardedHeaders();
     app.UseSerilogRequestLogging();
     app.UseExceptionHandler();
     if (app.Environment.IsDevelopment())

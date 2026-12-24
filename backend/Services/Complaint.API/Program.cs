@@ -1,4 +1,5 @@
-using System.Security.Cryptography;
+using System.Globalization;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
 using Complaint.API.Configuration;
@@ -8,6 +9,7 @@ using Complaint.API.Middleware;
 using Complaint.API.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using Serilog;
@@ -52,7 +54,23 @@ try
     builder.Services.AddProblemDetails();
     builder.Services.AddExceptionHandler<ComplaintExceptionHandler>();
     builder.Services.AddHealthChecks();
-    builder.Services.AddDbContext<ComplaintDbContext>(options => options.UseSqlite(connectionString));
+    builder.Services.AddDbContext<ComplaintDbContext>(options => options.UseSqlServer(connectionString));
+    builder.Services.AddOptions<CustomerApiOptions>()
+        .Bind(builder.Configuration.GetSection(CustomerApiOptions.SectionName))
+        .Validate(
+            options => options.IsValid,
+            "CustomerApi:BaseUrl must be an absolute HTTP or HTTPS origin without credentials, path, query, or fragment.")
+        .ValidateOnStart();
+    builder.Services.AddHttpClient<ICustomerApiClient, CustomerApiClient>((services, client) =>
+    {
+        var options = services.GetRequiredService<IOptions<CustomerApiOptions>>().Value;
+        client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+        client.Timeout = TimeSpan.FromSeconds(CustomerApiClient.TimeoutSeconds);
+        client.MaxResponseContentBufferSize = 128 * 1024;
+    }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+    {
+        AllowAutoRedirect = false
+    });
     builder.Services.AddScoped<IComplaintService, ComplaintService>();
     builder.Services.AddOptions<ComplaintSlaOptions>()
         .Bind(builder.Configuration.GetSection(ComplaintSlaOptions.SectionName))
@@ -60,50 +78,77 @@ try
         .ValidateOnStart();
 
     var jwt = builder.Configuration.GetSection("Jwt");
+    var issuer = jwt["Issuer"];
+    var audience = jwt["Audience"];
     var signingKey = jwt["SigningKey"];
-    var hasSigningKey = !string.IsNullOrWhiteSpace(signingKey);
-    var signingKeyBytes = hasSigningKey
-        ? Encoding.UTF8.GetBytes(signingKey!)
-        : RandomNumberGenerator.GetBytes(32);
-    if (!hasSigningKey)
+    if (string.IsNullOrWhiteSpace(issuer) ||
+        string.IsNullOrWhiteSpace(audience) ||
+        string.IsNullOrWhiteSpace(signingKey) ||
+        string.Equals(signingKey.Trim(), "configure-in-user-secrets", StringComparison.OrdinalIgnoreCase))
     {
-        Log.Warning("JWT signing key is not configured. Complaint routes will reject all bearer tokens.");
+        throw new InvalidOperationException(
+            "Jwt:Issuer, Jwt:Audience, and Jwt:SigningKey must be configured.");
     }
+
+    if (Encoding.UTF8.GetByteCount(signingKey) < 32)
+    {
+        throw new InvalidOperationException("Jwt:SigningKey must contain at least 32 UTF-8 bytes.");
+    }
+
+    if (!int.TryParse(jwt["ExpirationMinutes"], NumberStyles.None, CultureInfo.InvariantCulture, out var expirationMinutes) ||
+        expirationMinutes <= 0)
+    {
+        throw new InvalidOperationException("Jwt:ExpirationMinutes must be a positive integer.");
+    }
+
+    var signingKeyBytes = Encoding.UTF8.GetBytes(signingKey);
 
     builder.Services
         .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         .AddJwtBearer(options =>
         {
             options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
-            options.MapInboundClaims = false;
             options.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuer = true,
-                ValidIssuer = jwt["Issuer"],
+                ValidIssuer = issuer,
                 ValidateAudience = true,
-                ValidAudience = jwt["Audience"],
+                ValidAudience = audience,
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKey = new SymmetricSecurityKey(signingKeyBytes),
+                ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+                RequireSignedTokens = true,
                 ValidateLifetime = true,
-                ClockSkew = TimeSpan.Zero,
-                RoleClaimType = jwt["RoleClaimType"] ?? "role",
-                NameClaimType = "sub"
+                RequireExpirationTime = true,
+                ClockSkew = TimeSpan.Zero
             };
-            if (!hasSigningKey)
+            options.Events = new JwtBearerEvents
             {
-                options.Events = new JwtBearerEvents
+                OnTokenValidated = context =>
                 {
-                    OnMessageReceived = context =>
+                    var principal = context.Principal;
+                    var employeeId = principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                    var role = principal?.FindFirstValue(ClaimTypes.Role);
+                    var tokenVersion = principal?.FindFirstValue("tokenVersion");
+                    var validEmployee = Guid.TryParse(employeeId, out var parsedId) && parsedId != Guid.Empty;
+                    var validRole = role is
+                        ComplaintRoles.Admin or
+                        ComplaintRoles.RelationshipManager or
+                        ComplaintRoles.SupportAgent or
+                        ComplaintRoles.OperationsOfficer;
+                    var validVersion = int.TryParse(
+                        tokenVersion,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out var parsedVersion) && parsedVersion >= 0;
+                    if (!validEmployee || !validRole || !validVersion)
                     {
-                        if (context.Request.Headers.Authorization.Count > 0)
-                        {
-                            context.Fail("JWT signing key is not configured.");
-                        }
-
-                        return Task.CompletedTask;
+                        context.Fail("The employee token claims are invalid.");
                     }
-                };
-            }
+
+                    return Task.CompletedTask;
+                }
+            };
         });
     builder.Services.AddAuthorization();
 
