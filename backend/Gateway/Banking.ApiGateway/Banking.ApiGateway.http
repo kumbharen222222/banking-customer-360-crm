@@ -1,0 +1,144 @@
+@gatewayUrl = http://localhost:5000
+@angularOrigin = http://localhost:4200
+@disallowedOrigin = http://localhost:9999
+@correlationId = gw-test-correlation-001
+
+# Provide real values in your local REST client environment (.env / http-client.private.env.json).
+# Do NOT commit real passwords, signing keys, or JWTs.
+@adminEmail = admin@banking360.local
+@adminPassword = REPLACE_WITH_LOCAL_ADMIN_PASSWORD
+@token = REPLACE_WITH_JWT_FROM_LOGIN
+@invalidToken = not.a.valid-jwt
+
+# Seeded/example IDs from Account.API DbSeeder (replace with actual DB IDs for live tests)
+@customerId = 11111111-1111-1111-1111-111111111111
+@accountId = aaaa1111-1111-1111-1111-111111111111
+@requestId = 00000000-0000-0000-0000-000000000001
+
+### 1. Gateway health (public) — expect 200 OK
+GET {{gatewayUrl}}/health
+Accept: application/json
+X-Correlation-ID: {{correlationId}}
+
+### 1b. Gateway info (public) — expect 200 OK
+GET {{gatewayUrl}}/gateway/info
+Accept: application/json
+
+### 2. Employee login (public -> Identity.API POST /api/auth/login) — expect 200 OK with accessToken
+# @name login
+POST {{gatewayUrl}}/api/auth/login
+Content-Type: application/json
+Accept: application/json
+X-Correlation-ID: {{correlationId}}
+
+{
+  "email": "{{adminEmail}}",
+  "password": "{{adminPassword}}"
+}
+
+### 3. Authenticated employee profile (Identity.API GET /api/auth/me) — expect 200 OK
+GET {{gatewayUrl}}/api/auth/me
+Authorization: Bearer {{token}}
+Accept: application/json
+X-Correlation-ID: {{correlationId}}
+
+### 3b. Employees list (Admin only -> Identity.API GET /api/employees) — expect 200 OK (Admin) or 403 (other roles)
+GET {{gatewayUrl}}/api/employees?page=1&pageSize=10
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### 4. Customer listing (Customer.API GET /api/customers) — expect 200 OK
+GET {{gatewayUrl}}/api/customers?page=1&pageSize=10
+Authorization: Bearer {{token}}
+Accept: application/json
+X-Correlation-ID: {{correlationId}}
+
+### 5. Accounts by customer (Account.API has NO GET /api/accounts list-all endpoint) — expect 200 OK
+GET {{gatewayUrl}}/api/accounts/customer/{{customerId}}
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### 5b. Customer account summary (Account.API GET /api/accounts/customer/{id}/summary) — expect 200 OK
+GET {{gatewayUrl}}/api/accounts/customer/{{customerId}}/summary
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### 6a. Transaction listing (Account.API GET /api/transactions) — expect 200 OK
+GET {{gatewayUrl}}/api/transactions?page=1&pageSize=10
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### 6b. Account-specific transactions (Account.API GET /api/accounts/{id}/transactions) — expect 200 OK
+GET {{gatewayUrl}}/api/accounts/{{accountId}}/transactions?page=1&pageSize=10
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### 7. Complaint listing (Complaint.API GET /api/complaints)
+# NOTE: Downstream Complaint.API expects MapInboundClaims=false, claim 'sub', and SRS role labels
+# ("System Administrator", etc.) rather than Identity.API's ClaimTypes.Role enum values ("Admin", etc.).
+# See README.md "Known limitations" for details.
+GET {{gatewayUrl}}/api/complaints?page=1&pageSize=20
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### 8. Service request listing (ServiceRequest.API GET /api/service-requests) — expect 200 OK
+GET {{gatewayUrl}}/api/service-requests
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### 9. Pending approvals (ServiceRequest.API GET /api/approvals/pending) — expect 200 OK
+GET {{gatewayUrl}}/api/approvals/pending
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### 10a. Communication history by customer (ServiceRequest.API GET /api/communications/customer/{customerId}) — expect 200 OK
+GET {{gatewayUrl}}/api/communications/customer/{{customerId}}
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### 10b. Communication history by request (ServiceRequest.API GET /api/communications/request/{requestId}) — expect 200 OK
+GET {{gatewayUrl}}/api/communications/request/{{requestId}}
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### 11. Missing JWT on protected route — expect 401 Unauthorized (ProblemDetails JSON)
+GET {{gatewayUrl}}/api/customers
+Accept: application/json
+
+### 12. Invalid JWT on protected route — expect 401 Unauthorized (ProblemDetails JSON)
+GET {{gatewayUrl}}/api/customers
+Authorization: Bearer {{invalidToken}}
+Accept: application/json
+
+### 13. Unknown gateway route — expect 404 Not Found
+GET {{gatewayUrl}}/api/nonexistent-endpoint
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### 14. Unavailable downstream service (run while target service is stopped) — expect 502 Bad Gateway (ProblemDetails JSON)
+GET {{gatewayUrl}}/gateway/health/customer
+Accept: application/json
+X-Correlation-ID: {{correlationId}}
+
+### 14b. Unavailable downstream protected route (requires valid JWT and stopped ServiceRequest.API) — expect 502 Bad Gateway
+GET {{gatewayUrl}}/api/service-requests
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### 15a. Angular CORS preflight on protected route — expect 204 No Content with Access-Control-Allow-Origin: http://localhost:4200
+OPTIONS {{gatewayUrl}}/api/customers
+Origin: {{angularOrigin}}
+Access-Control-Request-Method: GET
+Access-Control-Request-Headers: authorization, content-type, x-correlation-id
+
+### 15b. Angular CORS preflight on login route — expect 204 No Content with Access-Control-Allow-Origin: http://localhost:4200
+OPTIONS {{gatewayUrl}}/api/auth/login
+Origin: {{angularOrigin}}
+Access-Control-Request-Method: POST
+Access-Control-Request-Headers: content-type
+
+### 15c. Disallowed CORS origin preflight — expect NO Access-Control-Allow-Origin header
+OPTIONS {{gatewayUrl}}/api/customers
+Origin: {{disallowedOrigin}}
+Access-Control-Request-Method: GET
+Access-Control-Request-Headers: authorization
