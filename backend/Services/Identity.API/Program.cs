@@ -6,6 +6,11 @@ using Microsoft.IdentityModel.Tokens;
 using Serilog;
 using Identity.API.Data;
 
+using Identity.API.Interfaces;
+using Identity.API.Services;
+using Identity.API.Data.Seed;
+
+
 Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger();
 
 try
@@ -49,6 +54,9 @@ try
     }
     builder.Services.AddAuthorization();
 
+    builder.Services.AddScoped<IPasswordService, PasswordService>();
+    builder.Services.AddScoped<AdminSeeder>();
+
     var app = builder.Build();
     app.UseSerilogRequestLogging();
     app.UseExceptionHandler();
@@ -57,6 +65,14 @@ try
         app.MapOpenApi();
         app.UseSwagger();
         app.UseSwaggerUI();
+
+            using var scope = app.Services.CreateScope();
+
+    var seeder = scope.ServiceProvider
+        .GetRequiredService<AdminSeeder>();
+
+    await seeder.SeedAsync();
+
     }
     app.UseHttpsRedirection();
     app.UseAuthentication();
