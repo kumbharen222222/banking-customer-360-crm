@@ -22,8 +22,7 @@ public sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
             .IsRequired();
 
         builder.Property(customer => customer.UpdatedAtUtc)
-            .IsRequired()
-            .HasColumnType("datetime2");
+            .IsRequired();
 
         builder.HasIndex(customer => customer.DisplayName);
     }
