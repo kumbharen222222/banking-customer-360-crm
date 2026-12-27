@@ -8,14 +8,20 @@ namespace Account.API.Services;
 public class AccountService : IAccountService
 {
     private readonly AccountDbContext _context;
+    private readonly ICustomerApiClient _customerApiClient;
 
-    public AccountService(AccountDbContext context)
+    public AccountService(AccountDbContext context, ICustomerApiClient customerApiClient)
     {
         _context = context;
+        _customerApiClient = customerApiClient;
     }
 
-    public async Task<AccountDto> CreateAccountAsync(CreateAccountDto dto)
+    public async Task<AccountDto> CreateAccountAsync(
+        CreateAccountDto dto,
+        string authorizationHeader,
+        CancellationToken cancellationToken)
     {
+        await _customerApiClient.VerifyActiveCustomerAsync(dto.CustomerId, authorizationHeader, cancellationToken);
         var accountNumber = await GenerateUniqueAccountNumberAsync();
 
         var account = new Models.Account

@@ -1,3 +1,25 @@
 <header class="app-header">
-  <strong>Banking Customer 360</strong>
+  <div class="breadcrumb"><span>Banking360</span><b>/</b><strong>{{ pageTitle() }}</strong></div>
+  <div class="profile-wrap" *ngIf="auth.employee() as employee">
+    <button class="profile-button" type="button" (click)="showProfile.set(!showProfile())" [attr.aria-expanded]="showProfile()">
+      <span class="avatar">{{ employee.fullName.charAt(0) }}</span>
+      <span class="profile-copy"><strong>{{ employee.fullName }}</strong><small>{{ employee.role }}</small></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="profile-menu" *ngIf="showProfile()">
+      <button type="button" (click)="changePassword()">Change password</button>
+      <button type="button" (click)="auth.logout()">Logout</button>
+    </div>
+  </div>
 </header>
+<div class="modal-backdrop" *ngIf="showPassword()" (click)="showPassword.set(false)">
+  <section class="modal password-modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+    <header><h2>Change password</h2><button class="icon" type="button" (click)="showPassword.set(false)">×</button></header>
+    <form [formGroup]="passwordForm" (ngSubmit)="submitPassword()">
+      <label>Current password<input type="password" formControlName="currentPassword" /></label>
+      <label>New password<input type="password" formControlName="newPassword" /></label>
+      <div class="error" *ngIf="passwordError()">{{ passwordError() }}</div>
+      <footer><button type="button" (click)="showPassword.set(false)">Cancel</button><button class="primary" type="submit" [disabled]="changingPassword()">{{ changingPassword() ? 'Updating...' : 'Update password' }}</button></footer>
+    </form>
+  </section>
+</div>

@@ -5,7 +5,7 @@ namespace ServiceRequest.API.Interfaces;
 
 public interface IServiceRequestService
 {
-    Task<Models.ServiceRequest> CreateAsync(CreateServiceRequestDto dto, Guid actorId);
+    Task<Models.ServiceRequest> CreateAsync(CreateServiceRequestDto dto, Guid actorId, string authorizationHeader, CancellationToken cancellationToken);
     Task<List<Models.ServiceRequest>> GetAllAsync();
     Task<Models.ServiceRequest?> GetByIdAsync(Guid id);
     Task<List<Models.ServiceRequest>> GetByCustomerAsync(Guid customerId);

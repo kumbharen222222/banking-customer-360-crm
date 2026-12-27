@@ -3,11 +3,14 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
 using Account.API.Data;
+using Account.API.Configuration;
 using Account.API.Interfaces;
+using Account.API.Middleware;
 using Account.API.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 using Serilog;
 
@@ -45,6 +48,7 @@ try
         });
     });
     builder.Services.AddProblemDetails();
+    builder.Services.AddExceptionHandler<AccountExceptionHandler>();
     builder.Services.AddHealthChecks();
 
     builder.Services.AddDbContext<AccountDbContext>(options =>
@@ -52,6 +56,21 @@ try
 
     builder.Services.AddScoped<IAccountService, AccountService>();
     builder.Services.AddScoped<ITransactionService, TransactionService>();
+    builder.Services.AddOptions<CustomerApiOptions>()
+        .Bind(builder.Configuration.GetSection(CustomerApiOptions.SectionName))
+        .Validate(options => options.IsValid,
+            "CustomerApi:BaseUrl must be an absolute HTTP or HTTPS origin without credentials, path, query, or fragment.")
+        .ValidateOnStart();
+    builder.Services.AddHttpClient<ICustomerApiClient, CustomerApiClient>((services, client) =>
+    {
+        var options = services.GetRequiredService<IOptions<CustomerApiOptions>>().Value;
+        client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+        client.Timeout = TimeSpan.FromSeconds(CustomerApiClient.TimeoutSeconds);
+        client.MaxResponseContentBufferSize = 128 * 1024;
+    }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+    {
+        AllowAutoRedirect = false
+    });
 
     builder.Services.AddCors(options =>
     {

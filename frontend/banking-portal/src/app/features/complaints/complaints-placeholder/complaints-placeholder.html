@@ -1,1 +1,146 @@
-<p>complaints-placeholder works!</p>
+<header class="page-header"><div><p>Complaint operations</p><h1>Complaints</h1></div><button *ngIf="canManage()" class="primary" (click)="openCreate()">Register complaint</button></header>
+<section class="toolbar"><input [(ngModel)]="search" placeholder="Search complaints" /><select [(ngModel)]="status"><option value="">All statuses</option><option>Open</option><option>Assigned</option><option>InProgress</option><option>Resolved</option><option>Closed</option></select><select [(ngModel)]="priority"><option value="">All priorities</option><option>Low</option><option>Medium</option><option>High</option><option>Critical</option></select><button (click)="load()">Search</button></section>
+<div class="toast" *ngIf="toast()">{{ toast() }}</div><section class="error" *ngIf="error()">{{ error() }}</section>
+<section class="card"><table *ngIf="complaints().length"><thead><tr><th>Title</th><th>Category</th><th>Priority</th><th>Status</th><th>SLA</th><th></th></tr></thead><tbody><tr *ngFor="let item of complaints()"><td>{{ item.title }}</td><td>{{ item.category }}</td><td>{{ item.priority }}</td><td><span class="status">{{ item.status }}</span></td><td>{{ item.slaDueAtUtc | date:'medium' }}</td><td><button (click)="openDetail(item.complaintId)">View</button></td></tr></tbody></table><div class="empty" *ngIf="!complaints().length && !error()">No complaints found.</div></section>
+<div class="modal-backdrop" *ngIf="showCreate()" (click)="showCreate.set(false)"><section class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()"><header><h2>Register complaint</h2><button class="icon" (click)="showCreate.set(false)">×</button></header><form [formGroup]="form" (ngSubmit)="submitCreate()"><label>Customer<select formControlName="customerId"><option value="">Select customer</option><option *ngFor="let customer of customers()" [value]="customer.id">{{ customer.firstName }} {{ customer.lastName }} ({{ customer.customerNumber }})</option></select></label><label>Title<input formControlName="title" /></label><label>Category<select formControlName="category"><option value="">Select category</option><option *ngFor="let category of categories()" [value]="category.categoryName">{{ category.categoryName }}</option></select></label><label>Priority<select formControlName="priority"><option>Low</option><option>Medium</option><option>High</option><option>Critical</option></select></label><label>Description<textarea formControlName="description"></textarea></label><footer><button type="button" (click)="showCreate.set(false)">Cancel</button><button class="primary" [disabled]="saving()" type="submit">{{ saving() ? 'Saving...' : 'Register complaint' }}</button></footer></form></section></div>
+<div class="modal-backdrop detail-backdrop" *ngIf="showDetail() && detail()" (click)="closeDetails()">
+  <section class="complaint-detail-dialog" role="dialog" aria-modal="true"
+    aria-labelledby="complaint-detail-title" tabindex="-1"
+    (keydown)="onDialogKeydown($event)" (click)="$event.stopPropagation()">
+    <header class="detail-header">
+      <div class="detail-title">
+        <p>Complaint details <span *ngIf="detail().complaintNumber">· {{ detail().complaintNumber }}</span></p>
+        <h2 id="complaint-detail-title">{{ detail().title }}</h2>
+        <div class="detail-badges">
+          <span class="complaint-badge" [ngClass]="'status-' + statusClass(detail().status)">{{ detail().status }}</span>
+          <span class="complaint-badge" [ngClass]="'priority-' + statusClass(detail().priority)">{{ detail().priority }}</span>
+        </div>
+      </div>
+      <button class="detail-close" type="button" aria-label="Close complaint details" title="Close"
+        (click)="closeDetails()">×</button>
+    </header>
+
+    <div class="detail-content" [attr.aria-busy]="detailLoading()">
+      <div class="detail-feedback error" role="alert" *ngIf="detailError()">{{ detailError() }}</div>
+      <div class="detail-feedback success" role="status" *ngIf="detailSuccess()">{{ detailSuccess() }}</div>
+      <div class="detail-loading" *ngIf="detailLoading()">Refreshing complaint details…</div>
+
+      <section class="detail-section">
+        <div class="section-heading"><span class="section-index">01</span><div><h3>Complaint information</h3><p>Customer and service-level details</p></div></div>
+        <dl class="information-grid">
+          <div><dt>Customer</dt><dd>{{ detail().customerDisplayName || 'Customer profile' }}</dd></div>
+          <div><dt>Category</dt><dd>{{ detail().category }}</dd></div>
+          <div><dt>Status</dt><dd><span class="complaint-badge" [ngClass]="'status-' + statusClass(detail().status)">{{ detail().status }}</span></dd></div>
+          <div><dt>Priority</dt><dd><span class="complaint-badge" [ngClass]="'priority-' + statusClass(detail().priority)">{{ detail().priority }}</span></dd></div>
+          <div><dt>Assigned employee</dt><dd>{{ assignedEmployeeLabel() }}</dd></div>
+          <div><dt>Created</dt><dd>{{ detail().createdAtUtc | date:'medium' }}</dd></div>
+          <div><dt>SLA due</dt><dd>{{ detail().slaDueAtUtc | date:'medium' }} <span class="overdue" *ngIf="detail().isOverdue">Overdue</span></dd></div>
+          <div><dt>Resolved</dt><dd>{{ detail().resolvedAtUtc ? (detail().resolvedAtUtc | date:'medium') : '—' }}</dd></div>
+        </dl>
+      </section>
+
+      <section class="detail-section">
+        <div class="section-heading"><span class="section-index">02</span><div><h3>Description</h3><p>Reported complaint details</p></div></div>
+        <p class="description-block">{{ detail().description }}</p>
+      </section>
+
+      <section class="detail-section" *ngIf="detail().resolutionDetails">
+        <div class="section-heading"><span class="section-index">03</span><div><h3>Resolution</h3><p>Recorded resolution information</p></div></div>
+        <p class="resolution-block">{{ detail().resolutionDetails }}</p>
+      </section>
+
+      <section class="detail-section" *ngIf="canAssign()">
+        <div class="section-heading"><span class="section-index">04</span><div><h3>Assignment</h3><p>Route this complaint to an employee</p></div></div>
+        <form class="detail-form assignment-form" [formGroup]="assignmentForm" (ngSubmit)="assignComplaint()">
+          <label>Employee
+            <select formControlName="employeeId">
+              <option value="">Select an employee</option>
+              <option *ngFor="let employee of employees()" [value]="employee.id">{{ employee.fullName }} · {{ employee.employeeCode }}</option>
+            </select>
+          </label>
+          <label>Assignment note <span class="optional">Optional</span>
+            <input formControlName="comment" maxlength="1000" placeholder="Add context for the assignee" />
+          </label>
+          <button class="detail-action secondary" type="submit" [disabled]="detailActionLoading() || assignmentForm.invalid">
+            {{ detailActionLoading() ? 'Saving…' : 'Assign employee' }}
+          </button>
+        </form>
+      </section>
+      <div class="detail-notice" *ngIf="canAssignButDirectoryUnavailable()">
+        Assignment is permitted, but the employee directory is only available to administrators.
+      </div>
+
+      <section class="detail-section" *ngIf="canUpdatePriority()">
+        <div class="section-heading"><span class="section-index">05</span><div><h3>Priority and SLA</h3><p>Changing priority recalculates the SLA due date</p></div></div>
+        <form class="detail-form priority-form" [formGroup]="priorityForm" (ngSubmit)="updatePriority()">
+          <label>Priority
+            <select formControlName="priority"><option>Low</option><option>Medium</option><option>High</option><option>Critical</option></select>
+          </label>
+          <label>Change note <span class="optional">Optional</span>
+            <input formControlName="comment" maxlength="1000" placeholder="Reason for the priority change" />
+          </label>
+          <button class="detail-action secondary" type="submit" [disabled]="detailActionLoading() || priorityForm.invalid || priorityForm.controls.priority.value===detail().priority">
+            {{ detailActionLoading() ? 'Saving…' : 'Update priority' }}
+          </button>
+        </form>
+      </section>
+
+      <section class="detail-section" *ngIf="canResolve()">
+        <div class="section-heading"><span class="section-index">06</span><div><h3>Resolve complaint</h3><p>Resolution is available for complaints in progress</p></div></div>
+        <form class="detail-form single-column" [formGroup]="resolutionForm" (ngSubmit)="resolve()">
+          <label>Resolution details
+            <textarea formControlName="resolutionDetails" rows="3" maxlength="4000" placeholder="Describe the resolution provided to the customer"></textarea>
+          </label>
+          <div class="field-error" *ngIf="resolutionForm.controls.resolutionDetails.touched && resolutionForm.controls.resolutionDetails.invalid">Resolution details are required.</div>
+          <button class="detail-action primary-action" type="submit" [disabled]="detailActionLoading() || resolutionForm.invalid">
+            {{ detailActionLoading() ? 'Resolving…' : 'Resolve complaint' }}
+          </button>
+        </form>
+      </section>
+
+      <section class="detail-section" *ngIf="canAddNote()">
+        <div class="section-heading"><span class="section-index">07</span><div><h3>Internal notes</h3><p>Notes are recorded in the complaint activity</p></div></div>
+        <form class="detail-form single-column" [formGroup]="noteForm" (ngSubmit)="addNote()">
+          <label>Note
+            <textarea formControlName="comment" rows="2" maxlength="4000" placeholder="Add an internal note"></textarea>
+          </label>
+          <div class="field-error" *ngIf="noteForm.controls.comment.touched && noteForm.controls.comment.invalid">Enter a note before submitting.</div>
+          <button class="detail-action secondary" type="submit" [disabled]="detailActionLoading() || noteForm.invalid">
+            {{ detailActionLoading() ? 'Saving…' : 'Add internal note' }}
+          </button>
+        </form>
+      </section>
+
+      <section class="detail-section history-section">
+        <div class="section-heading"><span class="section-index">08</span><div><h3>Activity history</h3><p>Chronological audit trail</p></div></div>
+        <ol class="activity-timeline" *ngIf="detail().history?.length; else noHistory">
+          <li *ngFor="let item of detail().history">
+            <span class="timeline-marker" aria-hidden="true"></span>
+            <div class="activity-card">
+              <div class="activity-topline"><strong>{{ item.eventType === 'NoteAdded' ? 'Internal note' : item.eventType }}</strong><time>{{ item.changedAtUtc | date:'medium' }}</time></div>
+              <p class="activity-change" *ngIf="item.oldValue || item.newValue">{{ historyValueLabel(item, item.oldValue) }} <span aria-hidden="true">→</span> {{ historyValueLabel(item, item.newValue) }}</p>
+              <p class="activity-comment" *ngIf="item.comment">{{ item.comment }}</p>
+              <span class="activity-by">By {{ employeeLabel(item.changedBy) }}</span>
+            </div>
+          </li>
+        </ol>
+        <ng-template #noHistory><p class="detail-empty">No activity has been recorded yet.</p></ng-template>
+      </section>
+    </div>
+
+    <footer class="detail-footer">
+      <span class="read-only-label" *ngIf="detail().status==='Closed'">Closed complaint · Read only</span>
+      <span class="read-only-label" *ngIf="detail().status==='Resolved' && !canChangeTo('Closed')">Resolved complaint</span>
+      <span class="footer-spacer"></span>
+      <button class="detail-action secondary" type="button" (click)="closeDetails()">Close</button>
+      <button *ngIf="canChangeTo('InProgress')" class="detail-action primary-action" type="button"
+        [disabled]="detailActionLoading()" (click)="changeStatus('InProgress')">
+        {{ detailActionLoading() ? 'Updating…' : 'Start work' }}
+      </button>
+      <button *ngIf="canChangeTo('Closed')" class="detail-action primary-action" type="button"
+        [disabled]="detailActionLoading()" (click)="changeStatus('Closed')">
+        {{ detailActionLoading() ? 'Updating…' : 'Close complaint' }}
+      </button>
+    </footer>
+  </section>
+</div>
