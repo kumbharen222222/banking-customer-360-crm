@@ -1,6 +1,228 @@
-@Identity.API_HostAddress = http://localhost:5154
+@baseUrl = http://localhost:5005
+@adminEmail = {{$dotenv ADMIN_EMAIL}}
+@adminPassword = {{$dotenv ADMIN_PASSWORD}}
+@newPassword = {{$dotenv NEW_ADMIN_PASSWORD}}
+@adminToken = {{$dotenv ADMIN_TOKEN}}
+@oldAdminToken = {{$dotenv OLD_ADMIN_TOKEN}}
+@supportAgentToken = {{$dotenv SUPPORT_AGENT_TOKEN}}
+@adminId = {{$dotenv ADMIN_ID}}
+@secondAdminId = {{$dotenv SECOND_ADMIN_ID}}
+@secondAdminToken = {{$dotenv SECOND_ADMIN_TOKEN}}
+@employeeId = {{$dotenv EMPLOYEE_ID}}
 
-GET {{Identity.API_HostAddress}}/weatherforecast/
-Accept: application/json
+### 1. Valid administrator login — expect 200; save accessToken as ADMIN_TOKEN
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{adminEmail}}", "password": "{{adminPassword}}" }
+
+### 2. Invalid credentials — expect 401
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{adminEmail}}", "password": "intentionally-invalid" }
+
+### 3. Expired/invalid JWT — expect 401
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer invalid-or-expired-token
+
+### 4. Employee creation — expect 201; save id as EMPLOYEE_ID
+POST {{baseUrl}}/api/employees
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "employeeCode": "TEST-EMP-001",
+  "fullName": "Sample Support Agent",
+  "email": "sample.support@example.test",
+  "password": "LocalOnlyPassword123!",
+  "role": "SupportAgent"
+}
+
+### 5a. Duplicate employee email — expect 409
+POST {{baseUrl}}/api/employees
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "employeeCode": "TEST-EMP-EMAIL-DUP",
+  "fullName": "Duplicate Email",
+  "email": "sample.support@example.test",
+  "password": "LocalOnlyPassword123!",
+  "role": "SupportAgent"
+}
+
+### 5b. Duplicate employee code — expect 409
+POST {{baseUrl}}/api/employees
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "employeeCode": "TEST-EMP-001",
+  "fullName": "Duplicate Code",
+  "email": "duplicate.code@example.test",
+  "password": "LocalOnlyPassword123!",
+  "role": "SupportAgent"
+}
+
+### 6. Employee retrieval and pagination — expect 200
+GET {{baseUrl}}/api/employees?search=Sample&page=1&pageSize=10&isActive=true
+Authorization: Bearer {{adminToken}}
 
 ###
+GET {{baseUrl}}/api/employees/{{employeeId}}
+Authorization: Bearer {{adminToken}}
+
+### 7. Employee profile update — expect 200
+PUT {{baseUrl}}/api/employees/{{employeeId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "employeeCode": "TEST-EMP-001",
+  "fullName": "Sample Support Agent Updated",
+  "email": "sample.support@example.test"
+}
+
+### 7a. Login active employee before role change — expect 200; save accessToken as OLD_EMPLOYEE_TOKEN
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "sample.support@example.test", "password": "LocalOnlyPassword123!" }
+
+### 8. Employee role change — expect 200; revokes that employee's existing tokens
+PATCH {{baseUrl}}/api/employees/{{employeeId}}/role
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "role": "RelationshipManager" }
+
+### 8a. Old employee JWT after role change — expect 401
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{$dotenv OLD_EMPLOYEE_TOKEN}}
+
+### 9. Invalid role value — expect 400
+PATCH {{baseUrl}}/api/employees/{{employeeId}}/role
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "role": "SuperUser" }
+
+### 10. Administrator self-demotion — expect 409
+PATCH {{baseUrl}}/api/employees/{{adminId}}/role
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "role": "SupportAgent" }
+
+### 10a. Administrator self-deactivation — expect 409
+PATCH {{baseUrl}}/api/employees/{{adminId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "isActive": false }
+
+### Login active employee before deactivation — expect 200; save accessToken as OLD_EMPLOYEE_TOKEN
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "sample.support@example.test", "password": "LocalOnlyPassword123!" }
+
+### 12. Employee deactivation — expect 200
+PATCH {{baseUrl}}/api/employees/{{employeeId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "isActive": false }
+
+### 13. Inactive employee login — expect 401 (use employee credentials)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "sample.support@example.test", "password": "LocalOnlyPassword123!" }
+
+### 14. Deactivated employee's previously issued JWT — expect 401
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{$dotenv OLD_EMPLOYEE_TOKEN}}
+
+### 15. Employee reactivation — expect 200
+PATCH {{baseUrl}}/api/employees/{{employeeId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "isActive": true }
+
+### 15a. Login after reactivation — expect 200; save fresh token as SUPPORT_AGENT_TOKEN for test 21
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "sample.support@example.test", "password": "LocalOnlyPassword123!" }
+
+### 16. Old JWT remains revoked after reactivation — expect 401
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{$dotenv OLD_EMPLOYEE_TOKEN}}
+
+### 17. Successful password change — expect 204; save the pre-change token as OLD_ADMIN_TOKEN
+POST {{baseUrl}}/api/auth/change-password
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "currentPassword": "{{adminPassword}}", "newPassword": "{{newPassword}}" }
+
+### 17a. Login with new password — expect 200; save accessToken as NEW_ADMIN_TOKEN
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{adminEmail}}", "password": "{{newPassword}}" }
+
+### 18. Incorrect current password — expect 400
+POST {{baseUrl}}/api/auth/change-password
+Authorization: Bearer {{$dotenv NEW_ADMIN_TOKEN}}
+Content-Type: application/json
+
+{ "currentPassword": "incorrect-current-password", "newPassword": "{{newPassword}}" }
+
+### 19. Old password rejected after change — expect 401
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{adminEmail}}", "password": "{{adminPassword}}" }
+
+### 20. Old JWT rejected after password change — expect 401
+GET {{baseUrl}}/api/auth/me
+Authorization: Bearer {{oldAdminToken}}
+
+### 21. Non-admin employee management requests — expect 403
+GET {{baseUrl}}/api/employees
+Authorization: Bearer {{supportAgentToken}}
+
+### 11. Last-active-administrator role concurrency — run after tests 1-10 and 12-21
+### Configure fresh ADMIN_TOKEN and SECOND_ADMIN_TOKEN for two active admins.
+### Send both requests concurrently; one should succeed and the stale administrator must receive 401.
+PATCH {{baseUrl}}/api/employees/{{secondAdminId}}/role
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "role": "SupportAgent" }
+
+###
+PATCH {{baseUrl}}/api/employees/{{adminId}}/role
+Authorization: Bearer {{secondAdminToken}}
+Content-Type: application/json
+
+{ "role": "SupportAgent" }
+
+### Last-active-administrator status concurrency — restore two admins and refresh both tokens first
+### Send both requests concurrently; one should succeed and the stale administrator must receive 401.
+PATCH {{baseUrl}}/api/employees/{{secondAdminId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "isActive": false }
+
+###
+PATCH {{baseUrl}}/api/employees/{{adminId}}/status
+Authorization: Bearer {{secondAdminToken}}
+Content-Type: application/json
+
+{ "isActive": false }

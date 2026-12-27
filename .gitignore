@@ -71,6 +71,11 @@ artifacts/
 # ASP.NET Scaffolding
 ScaffoldingReadMe.txt
 
+# Local Complaint.API SQLite database
+/backend/Services/Complaint.API/complaint.db
+/backend/Services/Complaint.API/complaint.db-shm
+/backend/Services/Complaint.API/complaint.db-wal
+
 # StyleCop
 StyleCopReport.xml
 

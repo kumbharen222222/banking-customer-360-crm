@@ -1,6 +1,144 @@
-@Complaint.API_HostAddress = http://localhost:5160
+@Complaint.API_HostAddress = http://localhost:5003
+@token = REPLACE_WITH_JWT
+@customerId = 3af73d23-f49c-4c8a-8ec4-4c2390d5c6e8
+@complaintId = REPLACE_WITH_CREATED_COMPLAINT_ID
+@employeeId = REPLACE_WITH_EMPLOYEE_SUBJECT
 
-GET {{Complaint.API_HostAddress}}/weatherforecast/
+### Service health
+GET {{Complaint.API_HostAddress}}/health
 Accept: application/json
 
 ###
+
+### Service information
+GET {{Complaint.API_HostAddress}}/api/info
+Accept: application/json
+
+###
+
+### OpenAPI document (development only)
+GET {{Complaint.API_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+### Swagger UI (open this URL in a browser)
+# http://localhost:5003/swagger
+
+### List and filter complaints
+GET {{Complaint.API_HostAddress}}/api/complaints?page=1&pageSize=20&status=Open
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+### Get a complaint and its audit history
+GET {{Complaint.API_HostAddress}}/api/complaints/{{complaintId}}
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+### Get complaints for one customer
+GET {{Complaint.API_HostAddress}}/api/complaints/customers/{{customerId}}?page=1&pageSize=20
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+### Create a complaint (Customer Service Agent, Complaint Supervisor, or System Administrator)
+POST {{Complaint.API_HostAddress}}/api/complaints
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "customerId": "{{customerId}}",
+  "title": "Card transaction missing",
+  "description": "A card purchase is missing from the account transaction history.",
+  "category": "Transaction",
+  "priority": "Medium"
+}
+
+###
+
+### Assign or reassign a complaint (Complaint Supervisor or System Administrator)
+PUT {{Complaint.API_HostAddress}}/api/complaints/{{complaintId}}/assignment
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "assignedTo": "{{employeeId}}",
+  "comment": "Assigned for transaction investigation."
+}
+
+###
+
+### Change priority (Complaint Supervisor or System Administrator)
+PUT {{Complaint.API_HostAddress}}/api/complaints/{{complaintId}}/priority
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "priority": "High",
+  "comment": "Escalated after initial review."
+}
+
+###
+
+### Start work on an assigned complaint
+PUT {{Complaint.API_HostAddress}}/api/complaints/{{complaintId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "status": "InProgress",
+  "comment": "Investigation started."
+}
+
+###
+
+### Add an investigation note
+POST {{Complaint.API_HostAddress}}/api/complaints/{{complaintId}}/notes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "comment": "Transaction trace requested from the payments team."
+}
+
+###
+
+### Record complaint resolution
+POST {{Complaint.API_HostAddress}}/api/complaints/{{complaintId}}/resolution
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "resolutionDetails": "The transaction was reconciled and is now visible in the account history."
+}
+
+###
+
+### Close a resolved complaint (Complaint Supervisor or System Administrator)
+PUT {{Complaint.API_HostAddress}}/api/complaints/{{complaintId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "status": "Closed",
+  "comment": "Resolution confirmed with the customer."
+}
+
+###
+
+### Complaint dashboard (Complaint Supervisor, Authorized Manager, or System Administrator)
+GET {{Complaint.API_HostAddress}}/api/complaints/dashboard
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+
+### Active complaint categories
+GET {{Complaint.API_HostAddress}}/api/complaints/categories
+Authorization: Bearer {{token}}
+Accept: application/json

@@ -1,6 +1,263 @@
-@Customer.API_HostAddress = http://localhost:5191
+@baseUrl = http://localhost:5001
+@identityUrl = http://localhost:5005
+@adminToken = {{adminToken}}
+@employeeToken = {{employeeToken}}
+@invalidToken = not-a-jwt
+@expiredToken = {{expiredToken}}
+@customerId = 00000000-0000-0000-0000-000000000001
+@addressId = 00000000-0000-0000-0000-000000000002
+@relationshipManagerId = 00000000-0000-0000-0000-000000000003
+@unknownId = ffffffff-ffff-ffff-ffff-ffffffffffff
 
-GET {{Customer.API_HostAddress}}/weatherforecast/
-Accept: application/json
+# Supply adminToken, employeeToken, expiredToken, adminEmail, and adminPassword
+# in your local REST-client environment. After creation, copy the customer and address
+# IDs from the response into the variables above. Do not check real credentials or JWTs in.
 
-###
+### 01 - Liveness
+GET {{baseUrl}}/health
+
+### 02 - Service metadata
+GET {{baseUrl}}/api/info
+
+### 03 - OpenAPI (Development only)
+GET {{baseUrl}}/openapi/v1.json
+
+### 04 - Authenticate with Identity.API using local environment credentials
+POST {{identityUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{adminEmail}}",
+  "password": "{{adminPassword}}"
+}
+
+### 05 - Invalid JWT rejected (401)
+GET {{baseUrl}}/api/customers
+Authorization: Bearer {{invalidToken}}
+
+### 06 - Expired JWT rejected (401)
+GET {{baseUrl}}/api/customers
+Authorization: Bearer {{expiredToken}}
+
+### 07 - Customer search
+GET {{baseUrl}}/api/customers?search=smith&page=1&pageSize=10
+Authorization: Bearer {{adminToken}}
+
+### 08 - Customer status filter and pagination
+GET {{baseUrl}}/api/customers?status=Active&page=1&pageSize=5
+Authorization: Bearer {{adminToken}}
+
+### 09 - Invalid pagination rejected (400)
+GET {{baseUrl}}/api/customers?page=0&pageSize=101
+Authorization: Bearer {{adminToken}}
+
+### 10 - Create customer (copy returned id for subsequent requests)
+POST {{baseUrl}}/api/customers
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "firstName": "Alex",
+  "lastName": "Morgan",
+  "email": "alex.morgan@example.test",
+  "phoneNumber": "+1 (555) 010-1234",
+  "dateOfBirth": "1988-04-12"
+}
+
+### 11 - Invalid customer email rejected (400)
+POST {{baseUrl}}/api/customers
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "firstName": "Alex",
+  "lastName": "Morgan",
+  "email": "not-an-email",
+  "phoneNumber": "5550101234",
+  "dateOfBirth": "1988-04-12"
+}
+
+### 12 - Invalid/future date of birth rejected (400)
+POST {{baseUrl}}/api/customers
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "firstName": "Alex",
+  "lastName": "Morgan",
+  "email": "future.date@example.test",
+  "phoneNumber": "5550101235",
+  "dateOfBirth": "2999-01-01"
+}
+
+### 13 - Get customer profile (replace customerId with created id)
+GET {{baseUrl}}/api/customers/{{customerId}}
+Authorization: Bearer {{adminToken}}
+
+### 14 - Missing customer returns 404
+GET {{baseUrl}}/api/customers/{{unknownId}}
+Authorization: Bearer {{adminToken}}
+
+### 15 - Update customer profile
+PUT {{baseUrl}}/api/customers/{{customerId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "firstName": "Alexandra",
+  "lastName": "Morgan",
+  "email": "alexandra.morgan@example.test",
+  "phoneNumber": "+15550101234",
+  "dateOfBirth": "1988-04-12"
+}
+
+### 16 - Update missing customer returns 404
+PUT {{baseUrl}}/api/customers/{{unknownId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "firstName": "Alex",
+  "lastName": "Morgan",
+  "email": "alex.morgan@example.test",
+  "phoneNumber": "5550101234",
+  "dateOfBirth": "1988-04-12"
+}
+
+### 17 - Deactivate customer (Admin or OperationsOfficer)
+PATCH {{baseUrl}}/api/customers/{{customerId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "status": "Inactive"
+}
+
+### 18 - Invalid customer status rejected (400)
+PATCH {{baseUrl}}/api/customers/{{customerId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "status": "Suspended"
+}
+
+### 19 - Reactivate customer
+PATCH {{baseUrl}}/api/customers/{{customerId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "status": "Active"
+}
+
+### 20 - Customer dashboard
+GET {{baseUrl}}/api/customers/{{customerId}}/dashboard
+Authorization: Bearer {{adminToken}}
+
+### 21 - Aggregate dashboard summary
+GET {{baseUrl}}/api/customers/dashboard/summary
+Authorization: Bearer {{adminToken}}
+
+### 22 - Add first address (automatically becomes primary)
+POST {{baseUrl}}/api/customers/{{customerId}}/addresses
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "addressType": "Residential",
+  "addressLine1": "100 Main Street",
+  "addressLine2": "Suite 4",
+  "city": "Seattle",
+  "state": "WA",
+  "postalCode": "98101",
+  "country": "US",
+  "isPrimary": false
+}
+
+### 23 - List customer addresses
+GET {{baseUrl}}/api/customers/{{customerId}}/addresses
+Authorization: Bearer {{adminToken}}
+
+### 24 - Get one address
+GET {{baseUrl}}/api/customers/{{customerId}}/addresses/{{addressId}}
+Authorization: Bearer {{adminToken}}
+
+### 25 - Get missing address returns 404
+GET {{baseUrl}}/api/customers/{{customerId}}/addresses/{{unknownId}}
+Authorization: Bearer {{adminToken}}
+
+### 26 - Update address
+PUT {{baseUrl}}/api/customers/{{customerId}}/addresses/{{addressId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "addressType": "Permanent",
+  "addressLine1": "101 Main Street",
+  "addressLine2": null,
+  "city": "Seattle",
+  "state": "WA",
+  "postalCode": "98101",
+  "country": "US",
+  "isPrimary": true
+}
+
+### 27 - Set another address as primary
+PATCH {{baseUrl}}/api/customers/{{customerId}}/addresses/{{addressId}}/primary
+Authorization: Bearer {{adminToken}}
+
+### 28 - Delete address (204)
+DELETE {{baseUrl}}/api/customers/{{customerId}}/addresses/{{addressId}}
+Authorization: Bearer {{adminToken}}
+
+### 29 - Delete missing address returns 404
+DELETE {{baseUrl}}/api/customers/{{customerId}}/addresses/{{unknownId}}
+Authorization: Bearer {{adminToken}}
+
+### 30 - Assign an active RelationshipManager (Admin; Identity.API lookup required)
+POST {{baseUrl}}/api/customers/{{customerId}}/relationships
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "relationshipManagerId": "{{relationshipManagerId}}"
+}
+
+### 31 - Repeating current assignment is idempotent (200)
+POST {{baseUrl}}/api/customers/{{customerId}}/relationships
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "relationshipManagerId": "{{relationshipManagerId}}"
+}
+
+### 32 - Assignment history
+GET {{baseUrl}}/api/customers/{{customerId}}/relationships
+Authorization: Bearer {{adminToken}}
+
+### 33 - End current relationship (204; Admin only)
+DELETE {{baseUrl}}/api/customers/{{customerId}}/relationships/current
+Authorization: Bearer {{adminToken}}
+
+### 34 - Employee with non-admin role cannot assign a manager (403)
+POST {{baseUrl}}/api/customers/{{customerId}}/relationships
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+{
+  "relationshipManagerId": "{{relationshipManagerId}}"
+}
+
+### 35 - Employee with non-admin role cannot change customer status (403)
+PATCH {{baseUrl}}/api/customers/{{customerId}}/status
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+{
+  "status": "Inactive"
+}
+
+### 36 - Unauthenticated customer search is rejected (401)
+GET {{baseUrl}}/api/customers
