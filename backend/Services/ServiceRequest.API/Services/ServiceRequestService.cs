@@ -10,14 +10,21 @@ namespace ServiceRequest.API.Services;
 public class ServiceRequestService : IServiceRequestService
 {
     private readonly ServiceRequestDbContext _context;
+    private readonly ICustomerApiClient _customerApiClient;
 
-    public ServiceRequestService(ServiceRequestDbContext context)
+    public ServiceRequestService(ServiceRequestDbContext context, ICustomerApiClient customerApiClient)
     {
         _context = context;
+        _customerApiClient = customerApiClient;
     }
 
-    public async Task<Models.ServiceRequest> CreateAsync(CreateServiceRequestDto dto, Guid actorId)
+    public async Task<Models.ServiceRequest> CreateAsync(
+        CreateServiceRequestDto dto,
+        Guid actorId,
+        string authorizationHeader,
+        CancellationToken cancellationToken)
     {
+        await _customerApiClient.VerifyActiveCustomerAsync(dto.CustomerId, authorizationHeader, cancellationToken);
         var request = new Models.ServiceRequest
         {
             RequestNumber = $"SR-{Guid.NewGuid():N}"[..10].ToUpper(),

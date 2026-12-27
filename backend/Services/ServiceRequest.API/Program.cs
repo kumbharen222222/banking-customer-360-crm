@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -9,6 +10,7 @@ using Serilog;
 using ServiceRequest.API.Configuration;
 using ServiceRequest.API.Data;
 using ServiceRequest.API.Interfaces;
+using ServiceRequest.API.Middleware;
 using ServiceRequest.API.Services;
 
 Log.Logger = new LoggerConfiguration().WriteTo.Console().CreateBootstrapLogger();
@@ -29,6 +31,7 @@ try
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddSwaggerGen();
     builder.Services.AddProblemDetails();
+    builder.Services.AddExceptionHandler<ServiceRequestExceptionHandler>();
     builder.Services.AddHealthChecks();
 
     var connectionString = builder.Configuration.GetConnectionString("ServiceRequestDatabase");
@@ -123,6 +126,21 @@ try
     builder.Services.AddScoped<IServiceRequestService, ServiceRequestService>();
     builder.Services.AddScoped<IApprovalService, ApprovalService>();
     builder.Services.AddScoped<ICommunicationService, CommunicationService>();
+    builder.Services.AddOptions<CustomerApiOptions>()
+        .Bind(builder.Configuration.GetSection(CustomerApiOptions.SectionName))
+        .Validate(options => options.IsValid,
+            "CustomerApi:BaseUrl must be an absolute HTTP or HTTPS origin without credentials, path, query, or fragment.")
+        .ValidateOnStart();
+    builder.Services.AddHttpClient<ICustomerApiClient, CustomerApiClient>((services, client) =>
+    {
+        var options = services.GetRequiredService<IOptions<CustomerApiOptions>>().Value;
+        client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+        client.Timeout = TimeSpan.FromSeconds(CustomerApiClient.TimeoutSeconds);
+        client.MaxResponseContentBufferSize = 128 * 1024;
+    }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+    {
+        AllowAutoRedirect = false
+    });
 
     var app = builder.Build();
     app.UseSerilogRequestLogging();

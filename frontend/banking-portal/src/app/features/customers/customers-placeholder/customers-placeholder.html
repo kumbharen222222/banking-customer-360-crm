@@ -1,1 +1,32 @@
-<p>customers-placeholder works!</p>
+<header class="page-header"><div><p>Customer directory</p><h1>Customers</h1></div><button *ngIf="canWrite()" class="primary" (click)="openCreate()">Add customer</button></header>
+<section class="toolbar"><input [ngModel]="search" (ngModelChange)="searchChanged($event)" placeholder="Search name, number or email" /><select [(ngModel)]="status" (ngModelChange)="page=1;load()"><option value="">All statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option></select><button (click)="page=1;load()">Search</button></section>
+<div class="toast" *ngIf="toast()">{{ toast() }}</div>
+<section class="error" *ngIf="error()">{{ error() }}</section>
+<section class="table-card">
+  <div *ngIf="loading()">Loading customers...</div>
+  <table *ngIf="!loading() && customers().length">
+    <thead><tr><th>Customer number</th><th>Name</th><th>Email</th><th>Status</th><th></th></tr></thead>
+    <tbody><tr *ngFor="let customer of customers()">
+      <td>{{ customer.customerNumber }}</td><td>{{ customer.firstName }} {{ customer.lastName }}</td><td>{{ customer.email }}</td>
+      <td><span class="status" [class.inactive]="customer.status !== 'Active'">{{ customer.status }}</span></td>
+      <td class="actions"><a [routerLink]="['/customers', customer.id, 'overview']">Open 360</a><button *ngIf="canWrite()" (click)="openEdit(customer)">Edit</button><button *ngIf="canManageStatus()" (click)="changeStatus(customer)">{{ customer.status === 'Active' ? 'Deactivate' : 'Activate' }}</button></td>
+    </tr></tbody>
+  </table>
+  <div *ngIf="!loading() && !customers().length" class="empty">No customers found.</div>
+</section>
+<nav class="pagination" *ngIf="totalPages > 1"><button [disabled]="page===1" (click)="changePage(page-1)">Previous</button><span>Page {{ page }} of {{ totalPages }}</span><button [disabled]="page===totalPages" (click)="changePage(page+1)">Next</button></nav>
+
+<div class="modal-backdrop" *ngIf="showForm()" role="presentation" (click)="closeForm()">
+  <section class="modal" role="dialog" aria-modal="true" aria-labelledby="customer-form-title" (click)="$event.stopPropagation()">
+    <header><div><p>Customer profile</p><h2 id="customer-form-title">{{ editingId() ? 'Edit customer' : 'Add customer' }}</h2></div><button class="icon" type="button" (click)="closeForm()" aria-label="Close">×</button></header>
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <label>First name<input formControlName="firstName" /></label>
+      <label>Last name<input formControlName="lastName" /></label>
+      <label>Email<input type="email" formControlName="email" /></label>
+      <label>Phone number<input formControlName="phoneNumber" /></label>
+      <label>Date of birth<input type="date" formControlName="dateOfBirth" /></label>
+      <div class="form-error" *ngIf="form.invalid && form.touched">Complete all required fields with valid values.</div>
+      <footer><button type="button" (click)="closeForm()">Cancel</button><button class="primary" type="submit" [disabled]="saving()">{{ saving() ? 'Saving...' : 'Save customer' }}</button></footer>
+    </form>
+  </section>
+</div>

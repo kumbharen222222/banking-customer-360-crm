@@ -1,6 +1,29 @@
-@Account.API_HostAddress = http://localhost:5279
+@baseUrl = http://localhost:5002
+@gatewayUrl = http://localhost:5000
+@employeeToken = replace-with-local-jwt
+@customerId = 00000000-0000-0000-0000-000000000002
 
-GET {{Account.API_HostAddress}}/weatherforecast/
-Accept: application/json
+### Health
+GET {{baseUrl}}/health
 
-###
+### Create account (Customer.API active-customer validation)
+POST {{gatewayUrl}}/api/accounts
+Authorization: Bearer {{employeeToken}}
+Content-Type: application/json
+
+{
+  "customerId": "{{customerId}}",
+  "accountType": "Savings",
+  "branchName": "Nagpur Main",
+  "ifscCode": "HCLB0000123",
+  "initialBalance": 1000,
+  "currency": "INR"
+}
+
+### List customer accounts
+GET {{gatewayUrl}}/api/accounts/customer/{{customerId}}
+Authorization: Bearer {{employeeToken}}
+
+### Customer account summary
+GET {{gatewayUrl}}/api/accounts/customer/{{customerId}}/summary
+Authorization: Bearer {{employeeToken}}

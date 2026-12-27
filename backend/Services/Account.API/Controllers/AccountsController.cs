@@ -23,9 +23,14 @@ public class AccountsController : ControllerBase
 
     // POST /api/accounts
     [HttpPost]
-    public async Task<ActionResult<AccountDto>> CreateAccount([FromBody] CreateAccountDto dto)
+    public async Task<ActionResult<AccountDto>> CreateAccount(
+        [FromBody] CreateAccountDto dto,
+        CancellationToken cancellationToken)
     {
-        var created = await _accountService.CreateAccountAsync(dto);
+        var created = await _accountService.CreateAccountAsync(
+            dto,
+            Request.Headers.Authorization.ToString(),
+            cancellationToken);
         return CreatedAtAction(nameof(GetAccountById), new { id = created.AccountId }, created);
     }
 

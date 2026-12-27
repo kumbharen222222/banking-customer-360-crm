@@ -17,8 +17,12 @@ public class CommunicationService : ICommunicationService
 
     public async Task<(bool Success, string? Error, Communication? Communication)> CreateAsync(CreateCommunicationDto dto, Guid actorId)
     {
-        var exists = await _context.ServiceRequests.AnyAsync(x => x.Id == dto.ServiceRequestId);
-        if (!exists) return (false, "Service request not found.", null);
+        var serviceRequest = await _context.ServiceRequests
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == dto.ServiceRequestId);
+        if (serviceRequest is null) return (false, "Service request not found.", null);
+        if (serviceRequest.CustomerId != dto.CustomerId)
+            return (false, "The communication customer does not match the service request customer.", null);
 
         var comm = new Communication
         {

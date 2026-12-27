@@ -21,7 +21,7 @@ public class ServiceRequestsController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create(CreateServiceRequestDto dto)
+    public async Task<IActionResult> Create(CreateServiceRequestDto dto, CancellationToken cancellationToken)
     {
         var actorId = GetEmployeeId();
         if (actorId is null) return Unauthorized();
@@ -29,7 +29,11 @@ public class ServiceRequestsController : ControllerBase
         if (dto.CustomerId == Guid.Empty || string.IsNullOrWhiteSpace(dto.Description))
             return BadRequest("CustomerId and Description are required.");
 
-        var request = await _service.CreateAsync(dto, actorId.Value);
+        var request = await _service.CreateAsync(
+            dto,
+            actorId.Value,
+            Request.Headers.Authorization.ToString(),
+            cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = request.Id }, request);
     }
 

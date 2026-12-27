@@ -1,1 +1,37 @@
-<p>dashboard-placeholder works!</p>
+<header class="page-header">
+  <div><p>Operations overview</p><h1>Good morning</h1></div>
+  <button class="primary" routerLink="/customers">View customers</button>
+</header>
+
+<section class="summary-grid" *ngIf="loading()">
+  <article class="kpi skeleton" *ngFor="let item of [1,2,3,4,5,6]"><span></span><strong></strong></article>
+</section>
+<section class="error" *ngIf="error()">{{ error() }}</section>
+<section class="summary-grid" *ngIf="summary() as value">
+  <article class="kpi"><div class="kpi-icon customers"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div><div><span>Total customers</span><strong>{{ value.totalCustomers }}</strong></div></article>
+  <article class="kpi"><div class="kpi-icon active"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div><div><span>Active customers</span><strong>{{ value.activeCustomers }}</strong></div></article>
+  <article class="kpi"><div class="kpi-icon inactive"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></div><div><span>Inactive customers</span><strong>{{ value.inactiveCustomers }}</strong></div></article>
+</section>
+<section class="summary-grid" *ngIf="complaintSummary() as complaints">
+  <article class="kpi"><div class="kpi-icon complaint"><svg viewBox="0 0 24 24"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v8Z"/></svg></div><div><span>Open complaints</span><strong>{{ complaints.open }}</strong></div></article>
+  <article class="kpi"><div class="kpi-icon resolved"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div><div><span>Resolved complaints</span><strong>{{ complaints.resolved }}</strong></div></article>
+  <article class="kpi"><div class="kpi-icon pending"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><div><span>Pending approvals</span><strong>{{ pendingCount() }}</strong></div></article>
+</section>
+
+<section class="dashboard-grid">
+  <article class="panel chart-panel" *ngIf="complaintSummary() as complaints">
+    <header><div><p>Complaint workload</p><h2>Status distribution</h2></div></header>
+    <div class="distribution">
+      <div><span>Open</span><b>{{ complaints.open }}</b><i [style.width.%]="complaints.total ? complaints.open / complaints.total * 100 : 0"></i></div>
+      <div><span>Assigned</span><b>{{ complaints.assigned }}</b><i [style.width.%]="complaints.total ? complaints.assigned / complaints.total * 100 : 0"></i></div>
+      <div><span>In progress</span><b>{{ complaints.inProgress }}</b><i [style.width.%]="complaints.total ? complaints.inProgress / complaints.total * 100 : 0"></i></div>
+      <div><span>Resolved</span><b>{{ complaints.resolved }}</b><i [style.width.%]="complaints.total ? complaints.resolved / complaints.total * 100 : 0"></i></div>
+      <div><span>Closed</span><b>{{ complaints.closed }}</b><i [style.width.%]="complaints.total ? complaints.closed / complaints.total * 100 : 0"></i></div>
+    </div>
+  </article>
+  <article class="panel operational-panel">
+    <header><div><p>Operations</p><h2>Priority queues</h2></div></header>
+    <a routerLink="/complaints"><span>Complaints workload</span><b>Open</b></a>
+    <a routerLink="/service-requests"><span>Service approvals</span><b>{{ pendingCount() }} pending</b></a>
+  </article>
+</section>

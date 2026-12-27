@@ -1,1 +1,264 @@
-<p>service-requests-placeholder works!</p>
+<header class="page-header">
+  <div><p>Request workflow</p><h1>Service requests</h1></div>
+  <button class="primary" type="button" (click)="openCreate()">Create request</button>
+</header>
+
+<div class="toast" role="status" *ngIf="toast()">{{ toast() }}</div>
+<section class="error" role="alert" *ngIf="error()">{{ error() }}</section>
+
+<section class="card">
+  <table *ngIf="requests().length; else noRequests">
+    <thead><tr><th>Request</th><th>Type</th><th>Priority</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      <tr *ngFor="let item of requests()">
+        <td>{{ item.requestNumber }}</td>
+        <td>{{ formatEnumLabel(item.requestType) }}</td>
+        <td><span class="priority-badge" [ngClass]="'priority-' + statusClass(item.priority)">{{ item.priority }}</span></td>
+        <td><span class="status-badge" [ngClass]="'status-' + statusClass(item.status)">{{ formatEnumLabel(item.status) }}</span></td>
+        <td><button type="button" (click)="openDetail(item.id)">View details</button></td>
+      </tr>
+    </tbody>
+  </table>
+  <ng-template #noRequests><div class="empty">No service requests found.</div></ng-template>
+</section>
+
+<section class="pending-section" *ngIf="pending().length">
+  <div class="section-heading"><h2>Pending approvals</h2><p>Requests awaiting an Operations Officer or Admin decision</p></div>
+  <div class="card">
+    <table>
+      <thead><tr><th>Request</th><th>Customer</th><th>Type</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        <tr *ngFor="let item of pending()">
+          <td>{{ item.requestNumber }}</td>
+          <td>{{ customerName(item.customerId) }}</td>
+          <td>{{ formatEnumLabel(item.requestType) }}</td>
+          <td><span class="status-badge" [ngClass]="'status-' + statusClass(item.status)">{{ formatEnumLabel(item.status) }}</span></td>
+          <td><button type="button" (click)="openDetail(item.id)">Review</button></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="modal-backdrop" *ngIf="showCreate()" (click)="showCreate.set(false)">
+  <section class="request-detail-dialog create-dialog" role="dialog" aria-modal="true" aria-labelledby="create-request-title"
+    (click)="$event.stopPropagation()">
+    <header class="detail-header create-header">
+      <h2 id="create-request-title">Create service request</h2>
+      <button class="detail-close" type="button" aria-label="Close create request" (click)="showCreate.set(false)">×</button>
+    </header>
+    <form class="detail-form create-form" [formGroup]="form" (ngSubmit)="submitCreate()">
+      <label>Customer
+        <select formControlName="customerId">
+          <option value="">Select customer</option>
+          <option *ngFor="let customer of customers()" [value]="customer.id">
+            {{ customer.firstName }} {{ customer.lastName }} · {{ customer.customerNumber }}
+          </option>
+        </select>
+      </label>
+      <label>Request type
+        <select formControlName="requestType">
+          <option value="ChequeBook">Cheque Book</option>
+          <option value="DebitCard">Debit Card</option>
+          <option value="AddressUpdate">Address Update</option>
+          <option value="MobileUpdate">Mobile Update</option>
+          <option value="EmailUpdate">Email Update</option>
+        </select>
+      </label>
+      <label>Priority
+        <select formControlName="priority">
+          <option>Low</option><option>Normal</option><option>High</option><option>Critical</option>
+        </select>
+      </label>
+      <label class="full-width">Description
+        <textarea formControlName="description" rows="3" maxlength="500"></textarea>
+        <span class="field-error" *ngIf="form.controls.description.touched && form.controls.description.invalid">Enter a description of up to 500 characters.</span>
+      </label>
+      <footer class="create-footer">
+        <button class="detail-action secondary" type="button" (click)="showCreate.set(false)">Cancel</button>
+        <button class="detail-action primary-action" type="submit" [disabled]="saving() || form.invalid">
+          {{ saving() ? 'Creating…' : 'Create request' }}
+        </button>
+      </footer>
+    </form>
+  </section>
+</div>
+
+<div class="modal-backdrop detail-backdrop" *ngIf="showDetail()" (click)="closeDetails()">
+  <section class="request-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="request-detail-title"
+    tabindex="-1" (click)="$event.stopPropagation()">
+    <header class="detail-header">
+      <div class="detail-title">
+        <p>Service request <span *ngIf="detail()?.requestNumber">· {{ detail().requestNumber }}</span></p>
+        <h2 id="request-detail-title">{{ detail() ? formatEnumLabel(detail().requestType) : 'Request details' }}</h2>
+        <div class="detail-badges" *ngIf="detail()">
+          <span class="status-badge" [ngClass]="'status-' + statusClass(detail().status)">{{ formatEnumLabel(detail().status) }}</span>
+          <span class="priority-badge" [ngClass]="'priority-' + statusClass(detail().priority)">{{ detail().priority }}</span>
+        </div>
+      </div>
+      <button class="detail-close" type="button" aria-label="Close service request details" title="Close"
+        (click)="closeDetails()">×</button>
+    </header>
+
+    <div class="detail-content" [attr.aria-busy]="detailLoading()">
+      <div class="detail-feedback error" role="alert" *ngIf="detailError()">{{ detailError() }}</div>
+      <div class="detail-feedback success" role="status" *ngIf="detailSuccess()">{{ detailSuccess() }}</div>
+      <p class="detail-loading" role="status" *ngIf="detailLoading()">Loading service request details…</p>
+
+      <ng-container *ngIf="detail()">
+        <div class="detail-feedback error" role="alert" *ngIf="customerLookupError()">{{ customerLookupError() }}</div>
+
+        <section class="detail-section">
+          <div class="section-heading"><span class="section-index">01</span><div><h3>Request information</h3><p>Customer, ownership and request status</p></div></div>
+          <dl class="information-grid">
+            <div><dt>Customer</dt><dd>{{ customerName(detail().customerId) }}</dd></div>
+            <div><dt>Customer number</dt><dd>{{ customerNumber(detail().customerId) }}</dd></div>
+            <div><dt>Assigned employee</dt><dd>{{ assignedEmployeeLabel() }}</dd></div>
+            <div><dt>Request type</dt><dd>{{ formatEnumLabel(detail().requestType) }}</dd></div>
+            <div><dt>Priority</dt><dd><span class="priority-badge" [ngClass]="'priority-' + statusClass(detail().priority)">{{ detail().priority }}</span></dd></div>
+            <div><dt>Current status</dt><dd><span class="status-badge" [ngClass]="'status-' + statusClass(detail().status)">{{ formatEnumLabel(detail().status) }}</span></dd></div>
+            <div><dt>Created</dt><dd>{{ detail().createdAt | date:'medium' }}</dd></div>
+            <div><dt>Last updated</dt><dd>{{ detail().updatedAt | date:'medium' }}</dd></div>
+          </dl>
+        </section>
+
+        <section class="detail-section">
+          <div class="section-heading"><span class="section-index">02</span><div><h3>Request description</h3><p>Submitted request details</p></div></div>
+          <p class="description-block">{{ detail().description || 'No description provided.' }}</p>
+        </section>
+
+        <section class="detail-section" *ngIf="canEditRequest()">
+          <div class="section-heading"><span class="section-index">03</span><div><h3>Edit request</h3><p>Update the description or priority while this request is active</p></div></div>
+          <form class="detail-form" [formGroup]="editForm" (ngSubmit)="edit()">
+            <label class="full-width">Description
+              <textarea formControlName="description" rows="3" maxlength="500"></textarea>
+              <span class="field-error" *ngIf="editForm.controls.description.touched && editForm.controls.description.invalid">Enter a description of up to 500 characters.</span>
+            </label>
+            <label>Priority
+              <select formControlName="priority"><option>Low</option><option>Normal</option><option>High</option><option>Critical</option></select>
+            </label>
+            <button class="detail-action primary-action" type="submit"
+              [disabled]="detailActionLoading() || editForm.invalid || (editForm.controls.description.value === detail().description && editForm.controls.priority.value === detail().priority)">
+              {{ detailActionInProgress() === 'edit' ? 'Saving…' : 'Save changes' }}
+            </button>
+          </form>
+        </section>
+
+        <section class="detail-section" *ngIf="canAssign()">
+          <div class="section-heading"><span class="section-index">04</span><div><h3>Assignment</h3><p>Assign this request to an active employee</p></div></div>
+          <form class="detail-form assignment-form" [formGroup]="assignForm" (ngSubmit)="assign()">
+            <label>Search employees
+              <input type="search" [formControl]="employeeSearch" placeholder="Search by name, role or employee code" />
+              <span class="detail-loading" *ngIf="employeeSearchLoading()">Searching employees…</span>
+              <span class="field-error" *ngIf="employeeDirectoryError()">{{ employeeDirectoryError() }}</span>
+            </label>
+            <label>Employee
+              <select formControlName="employeeId">
+                <option value="">Select an employee</option>
+                <option disabled *ngIf="!filteredEmployees().length">No matching employees</option>
+                <option *ngFor="let employee of filteredEmployees()" [value]="employee.id">{{ employee.fullName }} · {{ formatEnumLabel(employee.role) }}</option>
+              </select>
+              <span class="field-error" *ngIf="assignForm.controls.employeeId.touched && assignForm.controls.employeeId.invalid">Select an employee.</span>
+            </label>
+            <button class="detail-action secondary" type="submit" [disabled]="detailActionLoading() || assignForm.invalid">
+              {{ detailActionInProgress() === 'assign' ? 'Assigning…' : 'Assign employee' }}
+            </button>
+          </form>
+        </section>
+        <div class="detail-notice" *ngIf="canAssignButDirectoryUnavailable()">{{ employeeAssignmentNotice() }}</div>
+
+        <section class="detail-section approval-section" *ngIf="canApprove() || approvalHistory().length || approvalError()">
+          <div class="section-heading"><span class="section-index">05</span><div><h3>Approval</h3><p>Decision history and approval remarks</p></div></div>
+          <div class="detail-feedback error" role="alert" *ngIf="approvalError()">{{ approvalError() }}</div>
+          <ol class="approval-list" *ngIf="approvalHistory().length; else noApprovalHistory">
+            <li *ngFor="let item of approvalHistory()">
+              <div class="activity-topline">
+                <strong>{{ formatEnumLabel(item.decision) }}</strong>
+                <time>{{ item.decisionDate | date:'medium' }}</time>
+              </div>
+              <p class="activity-change">Decided by {{ employeeLabel(item.approverId) }}</p>
+              <p class="activity-comment">{{ item.remarks || 'No remarks recorded.' }}</p>
+            </li>
+          </ol>
+          <ng-template #noApprovalHistory><p class="detail-empty">No approval decision has been recorded.</p></ng-template>
+          <form class="detail-form approval-form" *ngIf="canApprove()" (ngSubmit)="approve()">
+            <label class="full-width">Approval remarks <span class="optional">Optional when approving; required when rejecting</span>
+              <textarea [formControl]="approvalRemarks" rows="3" placeholder="Add remarks for the approval decision"></textarea>
+            </label>
+            <p class="field-error full-width" *ngIf="approvalRemarks.touched && !approvalRemarks.value.trim()">Remarks are required to reject a request.</p>
+            <div class="form-actions full-width">
+              <button class="detail-action primary-action" type="button" [disabled]="detailActionLoading()"
+                (click)="approve()">{{ detailActionInProgress() === 'approve' ? 'Submitting…' : 'Approve request' }}</button>
+              <button class="detail-action danger-action" type="button" [disabled]="detailActionLoading()"
+                (click)="reject()">{{ detailActionInProgress() === 'reject' ? 'Submitting…' : 'Reject request' }}</button>
+            </div>
+          </form>
+          <p class="detail-notice" *ngIf="isApprovalStatus() && !canApprove()">An Operations Officer or Admin must record the approval decision.</p>
+        </section>
+
+        <section class="detail-section">
+          <div class="section-heading"><span class="section-index">06</span><div><h3>Request activity</h3><p>Status and assignment audit trail</p></div></div>
+          <ol class="activity-timeline" *ngIf="sortedStatusHistory().length; else noRequestHistory">
+            <li *ngFor="let item of sortedStatusHistory()">
+              <span class="timeline-marker" aria-hidden="true"></span>
+              <div class="activity-card">
+                <div class="activity-topline"><strong>{{ statusHistoryTitle(item) }}</strong><time>{{ item.changedAt | date:'medium' }}</time></div>
+                <p class="activity-change" *ngIf="item.oldStatus !== item.newStatus">
+                  {{ formatEnumLabel(item.oldStatus) }} <span aria-hidden="true">→</span> {{ formatEnumLabel(item.newStatus) }}
+                </p>
+                <p class="activity-comment" *ngIf="item.remarks">{{ item.remarks }}</p>
+                <span class="activity-by">By {{ employeeLabel(item.changedBy) }}</span>
+              </div>
+            </li>
+          </ol>
+          <ng-template #noRequestHistory><p class="detail-empty">No request activity has been recorded.</p></ng-template>
+        </section>
+
+        <section class="detail-section communication-section">
+          <div class="section-heading"><span class="section-index">07</span><div><h3>Related communications</h3><p>Messages recorded for this service request</p></div></div>
+          <div class="detail-feedback error" role="alert" *ngIf="communicationError()">{{ communicationError() }}</div>
+          <ul class="communication-list" *ngIf="communications().length; else noCommunications">
+            <li *ngFor="let item of communications()">
+              <div class="activity-topline">
+                <strong>{{ formatEnumLabel(item.channel) }} · {{ item.subject }}</strong>
+                <time>{{ item.communicationDate | date:'medium' }}</time>
+              </div>
+              <p class="activity-comment">{{ item.message }}</p>
+              <span class="activity-by">Recorded by {{ employeeLabel(item.communicatedBy) }}</span>
+            </li>
+          </ul>
+          <ng-template #noCommunications><p class="detail-empty">No communications have been recorded.</p></ng-template>
+          <form class="detail-form communication-form" *ngIf="canRecordCommunication()" [formGroup]="communicationForm" (ngSubmit)="recordCommunication()">
+            <label>Channel
+              <select formControlName="channel">
+                <option value="Email">Email</option><option value="Phone">Phone</option><option value="SMS">SMS</option>
+                <option value="InPerson">In Person</option><option value="System">System</option>
+              </select>
+            </label>
+            <label>Subject
+              <input formControlName="subject" />
+              <span class="field-error" *ngIf="communicationForm.controls.subject.touched && communicationForm.controls.subject.invalid">Enter a subject.</span>
+            </label>
+            <label class="full-width">Message
+              <textarea formControlName="message" rows="3"></textarea>
+              <span class="field-error" *ngIf="communicationForm.controls.message.touched && communicationForm.controls.message.invalid">Enter a message.</span>
+            </label>
+            <button class="detail-action secondary" type="submit" [disabled]="detailActionLoading() || communicationForm.invalid">
+              {{ detailActionInProgress() === 'communication' ? 'Recording…' : 'Record communication' }}
+            </button>
+          </form>
+        </section>
+      </ng-container>
+    </div>
+
+    <footer class="detail-footer">
+      <span class="read-only-label" *ngIf="detail() && !isActiveStatus()">{{ formatEnumLabel(detail().status) }} request · Read only</span>
+      <span class="footer-spacer"></span>
+      <button class="detail-action secondary" type="button" (click)="closeDetails()">Close</button>
+      <button *ngIf="canCancel()" class="detail-action danger-action" type="button"
+        [disabled]="detailActionLoading()" (click)="cancel()">
+        {{ detailActionInProgress() === 'cancel' ? 'Cancelling…' : 'Cancel request' }}
+      </button>
+    </footer>
+  </section>
+</div>

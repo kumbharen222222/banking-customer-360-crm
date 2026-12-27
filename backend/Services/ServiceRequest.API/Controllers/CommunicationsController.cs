@@ -26,7 +26,12 @@ public class CommunicationsController : ControllerBase
         if (actorId is null) return Unauthorized();
 
         var (success, error, comm) = await _service.CreateAsync(dto, actorId.Value);
-        if (!success) return NotFound(error);
+        if (!success)
+        {
+            return error?.Contains("mismatch", StringComparison.OrdinalIgnoreCase) == true
+                ? BadRequest(error)
+                : NotFound(error);
+        }
         return CreatedAtAction(nameof(GetById), new { id = comm!.Id }, comm);
     }
 
